@@ -1,6 +1,6 @@
 # Mangla
 
-A native macOS manga reader built with Swift 6, SwiftUI, and AppKit. No web view, no network access, and no writes into your manga folders.
+A native macOS manga reader built with Rust and [Rune](https://github.com/anomalyco/rune). GPU-rendered (Metal), no web view, no network access, and no writes into your manga folders.
 
 ## Screenshots
 
@@ -23,7 +23,7 @@ The screenshots use [Pepper&Carrot](https://www.peppercarrot.com/) by David Revo
 - Spread mode keeps the first page as a cover by default, so real two-page spreads line up; the offset can be turned off.
 - A searchable chapter picker inside the reader jumps to any chapter without returning to the library.
 - RTL and LTR reading directions; wide scans stay on their own spread.
-- Native AppKit zoom from 1x to 5x, anchored at the pointer, with trackpad panning.
+- Native Rune GPU-accelerated zoom from 1x to 5x, anchored at the pointer, with trackpad panning.
 - Click zones, two-finger swipes, mouse side buttons, keyboard shortcuts, and a shortcut cheat sheet.
 - Per-collection progress for every manga and chapter, restored on launch.
 - English and Russian interface, selected from the system language.
@@ -33,7 +33,7 @@ The screenshots use [Pepper&Carrot](https://www.peppercarrot.com/) by David Revo
 ## Requirements
 
 - macOS 15 or later.
-- Xcode 16 or later with the Swift 6 toolchain to build from source.
+- Rust toolchain (`rustc` / `cargo`, edition 2024) to build from source.
 
 ## Install
 
@@ -44,8 +44,8 @@ The current build is ad-hoc signed and not notarized. On first launch, right-cli
 ### Build from source
 
 ```bash
-swift build -c release
-swift test
+cargo build --release
+cargo test
 ./Scripts/build-app.sh
 open Mangla.app
 ```
@@ -76,8 +76,8 @@ Supported page images are `.webp`, `.jpg`, `.jpeg`, `.png`, `.avif`, `.heic`, an
 Development flags:
 
 ```bash
-.build/debug/Mangla --project /path/to/library
-MANGLA_LANGUAGE=ru .build/debug/Mangla --project /path/to/library
+cargo run -- --project /path/to/library
+MANGLA_LANGUAGE=ru cargo run -- --project /path/to/library
 ```
 
 | Action | Keys |
@@ -119,7 +119,7 @@ Mangla makes no network requests and has no telemetry or analytics. It only read
 
 ## Architecture
 
-`Sources/Mangla` is split into `App`, `Core`, `Models`, and `UI`. `AppModel` owns collections, scanning, progress, and persistence. `ReadingSession` owns one open chapter and its navigation state. AppKit canvases (`PageCanvasView`, `WebtoonCanvasView`) handle rendering and native magnification; SwiftUI builds the library and reader chrome. `LibraryScanner` walks the filesystem, `ImagePrefetcher` decodes off the main actor, and `StateStore` persists state. All UI types are `@MainActor`; shared value types are `Sendable`.
+`src/` is split into `models`, `core`, `state`, and `ui`. `AppState` owns collections, scanning, progress, and persistence. `ReadingSession` owns one open chapter and its navigation state. Rune views (`ui::welcome`, `ui::sidebar`, `ui::library`, `ui::reader`, `ui::reader_sidebar`, `ui::reader_overlays`) render the entire interface on the GPU. `LibraryScanner` walks the filesystem, `ImagePrefetcher` / `ThumbnailProvider` decode off the UI thread via CoreGraphics and ImageIO, and `StateStore` persists state.
 
 ## Contributing and License
 

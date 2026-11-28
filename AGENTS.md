@@ -4,18 +4,19 @@ Instructions for AI coding agents working on Mangla.
 
 ## Project
 
-Mangla is a native macOS manga reader written in Swift 6 with SwiftUI and AppKit. It targets macOS 15+, has no third-party dependencies, makes no network requests, and must never write into a user's manga folders.
+Mangla is a native macOS manga reader written in Rust (edition 2024) with [Rune](https://github.com/anomalyco/rune). It targets macOS 15+, makes no network requests, and must never write into a user's manga folders.
 
 Read `README.md` for the product surface and `CONTRIBUTING.md` for the human contribution workflow. This file adds the constraints that are easy for an agent to miss.
 
 ## Repository map
 
-- `Sources/Mangla/App/` — application lifecycle, collections, scanning, progress, and one open reading session.
-- `Sources/Mangla/Core/` — scanner, persistence, image decoding, prefetching, localization, layout, and watchers.
-- `Sources/Mangla/Models/` — `Sendable` value types shared across layers.
-- `Sources/Mangla/UI/` — SwiftUI library and reader chrome, plus the AppKit page canvases.
-- `Tests/ManglaTests/` — XCTest coverage, including regression tests for every fixed blocker.
-- `Scripts/` — app assembly, packaging, release notes, publishing, Xcode selection, and icon generation.
+- `src/main.rs` — Rune `AppSpec` entry point, native menus, keyboard routing, and headless verification scenes.
+- `src/models.rs` — shared value types across layers.
+- `src/core/` — scanner, persistence, macOS ImageIO/CoreGraphics decoding, prefetching, localization, layout, and filesystem watcher.
+- `src/state/` — `AppState` (collections, scanning, progress, persistence) and `ReadingSession` (one open reading session).
+- `src/ui/` — Rune UI (`theme`, `welcome`, `sidebar`, `library`, `reader`, `reader_sidebar`, `reader_overlays`).
+- `src/tests.rs` — unit, integration, and headless Rune `Runtime` UI tests.
+- `Scripts/` — app assembly, packaging, release notes, publishing, and icon generation.
 - `.github/workflows/ci.yml` — CI and automatic releases.
 
 ## Required checks
@@ -23,12 +24,12 @@ Read `README.md` for the product surface and `CONTRIBUTING.md` for the human con
 Run these before committing or opening a PR:
 
 ```bash
-swift build -c release -Xswiftc -warnings-as-errors
-swift test
-swift format lint --recursive Sources Tests
+RUSTFLAGS="-D warnings" cargo build --release
+RUSTFLAGS="-D warnings" cargo test
+cargo fmt --check
 ```
 
-The release build must have zero warnings and the full test suite must be green. Behavior changes and bug fixes need a regression test. Do not add a runtime dependency without an explicit product decision.
+The release build and tests must have zero warnings and the full test suite must be green. Behavior changes and bug fixes need a regression test.
 
 To build the app bundle or release assets:
 

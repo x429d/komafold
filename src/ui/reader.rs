@@ -1,0 +1,742 @@
+use crate::core::image_pipeline::{ImagePrefetcher, PageImageState};
+use crate::core::localization::{LocKey, t, tf1};
+use crate::core::reader_logic::{
+    PageLayoutCalculator, ReaderClickAction, ReaderInteraction, WebtoonStripLayout,
+};
+use crate::models::{FitMode, LayoutMode, PageRenderQuality, PageSlot, ReadingDirection};
+use crate::state::AppState;
+use crate::state::reading_session::ReadingSession;
+use crate::ui::reader_overlays::{
+    chapter_picker_overlay, reader_page_entry_overlay, reader_shortcuts_overlay,
+};
+use crate::ui::reader_sidebar::reader_sidebar;
+use crate::ui::theme::{Theme, icons};
+use rune::{
+    Align, Color, Cursor, Cx, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton,
+    PointerEvent, PointerPress, ScrollPos, SurfaceFit, WheelEvent, col, el, icon, row, text,
+};
+use rune_kit::{Kit, Menu, MenuItem, ScrollBar};
+
+pub fn reader_view(
+    s: &AppState,
+    session: &ReadingSession,
+    cx: &Cx<AppState>,
+    kit: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
+    let vp_w = session.viewport_size[0].max(320.0);
+    let vp_h = session.viewport_size[1].max(240.0);
+
+    let main_canvas = if session.is_loading_chapter {
+        loading_chapter_view()
+    } else if session.layout_mode == LayoutMode::Webtoon {
+        webtoon_canvas(s, session, vp_w, vp_h, cx, kit, overlays)
+    } else {
+        page_canvas(s, session, vp_w, vp_h, cx, kit, overlays)
+    };
+
+    let mut root = el()
+        .key("reader-root")
+        .w_full()
+        .h_full()
+        .fill(Theme::READER_BACKGROUND)
+        .on_pointer_move_local(|s: &mut AppState, ev: PointerEvent, tx| {
+            if let Some(r) = &mut s.reading {
+                r.chrome.update_pointer(ev.x, tx);
+            }
+        })
+        .on_hover_change(|s: &mut AppState, hovered, tx| {
+            if !hovered && let Some(r) = &mut s.reading {
+                r.chrome.pointer_exited(tx);
+            }
+        })
+        .on_button(|s: &mut AppState, btn: PointerButton, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            match btn {
+                PointerButton::Back => {
+                    r.previous(tx);
+                    true
+                }
+                PointerButton::Forward => {
+                    r.next(tx);
+                    true
+                }
+                _ => false,
+            }
+        })
+        .child(main_canvas)
+        .child(
+            // Transparent top titlebar drag zone matching Mangla's 36pt draggable chrome.
+            el().key("reader-drag-strip")
+                .pin(Some(0.0), Some(0.0), Some(0.0), None)
+                .h(36.0)
+                .window_drag(),
+        );
+
+    if !session.is_loading_chapter && !session.chrome.is_side_visible {
+        root = root.child(corner_page_pill(session));
+    }
+
+    if !session.is_loading_chapter
+        && is_at_end_of_chapter(session)
+        && session.manga.chapters.len() > 1
+        && !session.is_help_visible
+        && !session.is_chapter_picker_visible
+    {
+        if let Some(pill) = end_of_chapter_pill(session) {
+            root = root.child(pill);
+        }
+    }
+
+    if session.chrome.is_side_visible {
+        root = root.child(
+            el().key("reader-sidebar-pin")
+                .pin(Some(0.0), Some(0.0), None, None)
+                .child(reader_sidebar(s, session, cx)),
+        );
+    }
+
+    if let Some(toast) = &session.toast {
+        root = root.child(toast_pill(toast));
+    }
+
+    if let Some(picker) = chapter_picker_overlay(s, session, kit) {
+        overlays.push(picker);
+    }
+    if let Some(help) = reader_shortcuts_overlay(session) {
+        overlays.push(help);
+    }
+    if let Some(entry) = reader_page_entry_overlay(session) {
+        overlays.push(entry);
+    }
+
+    root
+}
+
+fn page_canvas(
+    s: &AppState,
+    session: &ReadingSession,
+    vp_w: f32,
+    vp_h: f32,
+    cx: &Cx<AppState>,
+    kit: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
+    let slots = session.current_display_slots();
+    if slots.is_empty() {
+        return el().w_full().h_full().fill(Theme::READER_BACKGROUND);
+    }
+
+    let layout = PageLayoutCalculator::layout(&slots, session.fit_mode, [vp_w, vp_h], 12.0);
+    let quality = session.render_quality();
+
+    let mut stage = el()
+        .key("reader-page-stage")
+        .w_full()
+        .h_full()
+        .origin(0.5, 0.5)
+        .live_scale(&session.live_zoom)
+        .live_offset(&session.live_pan);
+
+    let ox = layout.surface_rect[0];
+    let oy = layout.surface_rect[1];
+    for (slot, rect) in slots.iter().zip(layout.page_rects.iter()) {
+        let [rx, ry, pw, ph] = *rect;
+        let card = page_image_box(slot, quality, pw, ph)
+            .key(format!("page-{}", slot.source.cache_key()))
+            .absolute(ox + rx, oy + ry);
+        stage = stage.child(card);
+    }
+
+    let can_pan = session.can_pan();
+    let trigger = el()
+        .key("reader-page-canvas")
+        .w_full()
+        .h_full()
+        .clip_rounded(0.0)
+        .cursor(if can_pan {
+            Cursor::Grab
+        } else {
+            Cursor::Default
+        })
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
+            let Some(r) = &mut s.reading else {
+                return;
+            };
+            if r.zoom > 1.01 {
+                match d.phase {
+                    Phase::Down => {
+                        r.drag_pan_start = r.pan;
+                        tx.live_only();
+                    }
+                    Phase::Move => {
+                        let next = [r.drag_pan_start[0] + d.dx, r.drag_pan_start[1] + d.dy];
+                        r.set_camera(r.zoom, next);
+                        tx.live_only();
+                    }
+                    Phase::Up => {
+                        tx.live_only();
+                    }
+                }
+            } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
+                let w = r.viewport_size[0].max(1.0);
+                let action = ReaderInteraction::click_action(d.x, w, r.direction);
+                match action {
+                    ReaderClickAction::Next => {
+                        r.next(tx);
+                    }
+                    ReaderClickAction::Previous => {
+                        r.previous(tx);
+                    }
+                    ReaderClickAction::None => {}
+                }
+            }
+        })
+        .on_double_press_tx(|s: &mut AppState, tx| {
+            if let Some(r) = &mut s.reading {
+                let center = [r.viewport_size[0] * 0.5, r.viewport_size[1] * 0.5];
+                r.smart_zoom_at(center, tx);
+            }
+        })
+        .on_wheel(|s: &mut AppState, ev: WheelEvent, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            if ev.mods.cmd || ev.mods.ctrl {
+                let factor = (1.0 + (-ev.dy * 0.008)).clamp(0.75, 1.35);
+                let target = r.zoom * factor;
+                r.zoom_at(target, [ev.x, ev.y], false, tx);
+                return true;
+            }
+            if r.zoom > 1.01 {
+                let next = [r.pan[0] + ev.dx, r.pan[1] + ev.dy];
+                r.set_camera(r.zoom, next);
+                tx.live_only();
+                return true;
+            }
+            if ev.phase == GesturePhase::Ended {
+                r.wheel_accum = 0.0;
+                r.wheel_fired = false;
+                return false;
+            }
+            if r.wheel_fired {
+                return true;
+            }
+            let primary = if ev.dx.abs() >= ev.dy.abs() {
+                ev.dx
+            } else {
+                ev.dy
+            };
+            let axis = if ev.dx.abs() >= ev.dy.abs() {
+                crate::core::reader_logic::ReaderScrollAxis::Horizontal
+            } else {
+                crate::core::reader_logic::ReaderScrollAxis::Vertical
+            };
+            r.wheel_accum += primary;
+            let threshold = if ev.precise { 65.0 } else { 10.0 };
+            if r.wheel_accum.abs() >= threshold {
+                let is_next =
+                    ReaderInteraction::wheel_step_is_next(r.wheel_accum, axis, r.direction);
+                r.wheel_accum = 0.0;
+                r.wheel_fired = true;
+                if is_next {
+                    r.next(tx);
+                } else {
+                    r.previous(tx);
+                }
+            }
+            true
+        })
+        .on_magnify(|s: &mut AppState, ev: MagnifyEvent, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            let target = r.zoom * (1.0 + ev.delta).max(0.2);
+            r.zoom_at(target, [ev.x, ev.y], false, tx);
+            true
+        })
+        .on_smart_magnify(|s: &mut AppState, x, y, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            r.smart_zoom_at([x, y], tx);
+            true
+        })
+        .on_secondary_press(|s: &mut AppState, press: PointerPress, _tx| {
+            s.close_menus();
+            s.reader_context_menu = Some([press.x, press.y]);
+        })
+        .child(stage);
+
+    wrap_reader_context_menu(s, session, cx, kit, overlays, trigger)
+}
+
+fn webtoon_canvas(
+    s: &AppState,
+    session: &ReadingSession,
+    vp_w: f32,
+    vp_h: f32,
+    cx: &Cx<AppState>,
+    kit: &Kit,
+    overlays: &mut Vec<El>,
+) -> El {
+    let strip = WebtoonStripLayout::make(
+        &session.page_slots,
+        session.fit_mode,
+        [vp_w, vp_h],
+        session.zoom,
+    );
+    let quality = session.render_quality();
+    let current = session.current_page_index;
+    let content_w = strip.strip_width.max(vp_w);
+
+    let mut strip_col = col().key("webtoon-strip").w(content_w).items_center();
+
+    for (i, slot) in session.page_slots.iter().enumerate() {
+        let pw = strip.widths.get(i).copied().unwrap_or(vp_w).max(1.0);
+        let h = strip.heights.get(i).copied().unwrap_or(600.0).max(1.0);
+        let in_window = (i as isize - current as isize).abs() <= 8;
+
+        let inner = if in_window {
+            page_image_box(slot, quality, pw, h)
+        } else {
+            el().w(pw).h(h).fill(Theme::BACKGROUND_DEEP)
+        };
+
+        let page_el = el()
+            .key(format!("webtoon-page-{i}"))
+            .w(pw)
+            .h(h)
+            .on_layout_tx(move |s: &mut AppState, rect: [f32; 4], tx| {
+                let Some(r) = &mut s.reading else {
+                    return;
+                };
+                if rect[1] <= vp_h * 0.45 && rect[1] + rect[3] >= vp_h * 0.20 {
+                    if i != r.current_page_index {
+                        r.note_visible_page(i, tx);
+                    } else {
+                        tx.live_only();
+                    }
+                } else {
+                    tx.live_only();
+                }
+            })
+            .child(inner);
+        strip_col = strip_col.child(page_el);
+    }
+
+    let can_pan = session.can_pan();
+    let scroll_live = session.webtoon_scroll.clone();
+
+    let viewport = col()
+        .key("webtoon-scroll")
+        .w_full()
+        .h_full()
+        .scroll_xy()
+        .cursor(if can_pan {
+            Cursor::Grab
+        } else {
+            Cursor::Default
+        })
+        .on_scroll_offset(move |pos: ScrollPos| {
+            scroll_live.set(pos.offset);
+        })
+        .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
+            let Some(r) = &mut s.reading else {
+                return;
+            };
+            if r.can_pan() {
+                let layout =
+                    WebtoonStripLayout::make(&r.page_slots, r.fit_mode, r.viewport_size, r.zoom);
+                let vw = r.viewport_size[0].max(1.0);
+                let vh = r.viewport_size[1].max(1.0);
+                let max_x = (layout.strip_width.max(vw) - vw).max(0.0);
+                let max_y = (layout.total_height - vh).max(0.0);
+                match d.phase {
+                    Phase::Down => {
+                        r.drag_pan_start = r.webtoon_scroll.get();
+                        tx.live_only();
+                    }
+                    Phase::Move => {
+                        let next_x = (r.drag_pan_start[0] - d.dx).clamp(0.0, max_x);
+                        let next_y = (r.drag_pan_start[1] - d.dy).clamp(0.0, max_y);
+                        r.webtoon_scroll.set([next_x, next_y]);
+                        tx.scroll_to_instant("webtoon-scroll", next_x, next_y);
+                        tx.live_only();
+                    }
+                    Phase::Up => {
+                        tx.live_only();
+                    }
+                }
+            } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
+                let w = r.viewport_size[0].max(1.0);
+                let action = ReaderInteraction::click_action(d.x, w, r.direction);
+                match action {
+                    ReaderClickAction::Next => {
+                        r.next(tx);
+                    }
+                    ReaderClickAction::Previous => {
+                        r.previous(tx);
+                    }
+                    ReaderClickAction::None => {}
+                }
+            }
+        })
+        .on_double_press_tx(|s: &mut AppState, tx| {
+            if let Some(r) = &mut s.reading {
+                let center = [r.viewport_size[0] * 0.5, r.viewport_size[1] * 0.5];
+                r.smart_zoom_at(center, tx);
+            }
+        })
+        .on_wheel(|s: &mut AppState, ev: WheelEvent, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            if ev.mods.cmd || ev.mods.ctrl {
+                let factor = (1.0 + (-ev.dy * 0.008)).clamp(0.75, 1.35);
+                let target = r.zoom * factor;
+                r.zoom_at(target, [ev.x, ev.y], false, tx);
+                return true;
+            }
+            false
+        })
+        .on_magnify(|s: &mut AppState, ev: MagnifyEvent, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            let target = r.zoom * (1.0 + ev.delta).max(0.2);
+            r.zoom_at(target, [ev.x, ev.y], false, tx);
+            true
+        })
+        .on_smart_magnify(|s: &mut AppState, x, y, tx| {
+            let Some(r) = &mut s.reading else {
+                return false;
+            };
+            r.smart_zoom_at([x, y], tx);
+            true
+        })
+        .on_secondary_press(|s: &mut AppState, press: PointerPress, _tx| {
+            s.close_menus();
+            s.reader_context_menu = Some([press.x, press.y]);
+        })
+        .child(strip_col);
+
+    let scrolled = viewport.scroll_bars_xy(kit).w_full().h_full();
+    wrap_reader_context_menu(s, session, cx, kit, overlays, scrolled)
+}
+
+fn page_image_box(slot: &PageSlot, quality: PageRenderQuality, w: f32, h: f32) -> El {
+    let prefetcher = ImagePrefetcher::shared();
+    let (pixels, state) = prefetcher.request_visible(&slot.source, quality);
+    let display_pixels = match &state {
+        PageImageState::Ready(_) => pixels,
+        PageImageState::Loading if quality == PageRenderQuality::High => prefetcher
+            .cached_ready_pixels(&slot.source, PageRenderQuality::Standard)
+            .unwrap_or(pixels),
+        _ => pixels,
+    };
+
+    let mut box_el = el().w(w).h(h).fill(Theme::BACKGROUND_DEEP);
+    match state {
+        PageImageState::Failed(_) => {
+            box_el = box_el.center().child(
+                col()
+                    .items_center()
+                    .gap(8.0)
+                    .child(icon(&icons::TRIANGLE_WARN, 24.0).color(Theme::ACCENT_SOFT))
+                    .child(
+                        text(tf1(LocKey::OpenPageFailed, slot.source.display_name()))
+                            .font(Theme::ui_font(12.0, 500.0))
+                            .color(Theme::TEXT_SECONDARY),
+                    ),
+            );
+        }
+        _ => {
+            box_el = box_el.pixels_fit(&display_pixels, SurfaceFit::Fit);
+        }
+    }
+    box_el
+}
+
+fn wrap_reader_context_menu(
+    s: &AppState,
+    session: &ReadingSession,
+    cx: &Cx<AppState>,
+    kit: &Kit,
+    overlays: &mut Vec<El>,
+    trigger: El,
+) -> El {
+    let Some(pt) = s.reader_context_menu else {
+        return trigger;
+    };
+    let is_full_screen = cx.is_full_screen();
+    let mut menu = Menu::new("reader-ctx-menu")
+        .standard()
+        .open(true)
+        .at(pt[0], pt[1])
+        .on_close(|s: &mut AppState| s.reader_context_menu = None)
+        .item(
+            MenuItem::new(t(LocKey::PreviousPage))
+                .icon(&icons::CHEVRON_LEFT)
+                .on_select_tx(|s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.previous(tx);
+                    }
+                }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::NextPage))
+                .icon(&icons::CHEVRON_RIGHT)
+                .on_select_tx(|s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.next(tx);
+                    }
+                }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::GoToPage))
+                .shortcut("G")
+                .on_select_tx(|s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.begin_page_entry(tx);
+                    }
+                }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::ChapterPickerTitle))
+                .icon(&icons::LIST_BULLET)
+                .shortcut("L")
+                .on_select_tx(|s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.toggle_chapter_picker(tx);
+                    }
+                }),
+        )
+        .separator();
+
+    for mode in LayoutMode::ALL {
+        let key = match mode {
+            LayoutMode::Single => LocKey::LayoutSingle,
+            LayoutMode::Spread => LocKey::LayoutSpread,
+            LayoutMode::Webtoon => LocKey::LayoutWebtoon,
+        };
+        menu = menu.item(
+            MenuItem::new(t(key))
+                .checked(session.layout_mode == mode)
+                .shortcut(mode.shortcut_key())
+                .on_select_tx(move |s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.set_layout_mode(mode, &mut s.prefs, tx);
+                    }
+                }),
+        );
+    }
+
+    menu = menu.separator();
+    for fit in FitMode::ALL {
+        let key = match fit {
+            FitMode::FitHeight => LocKey::FitHeight,
+            FitMode::FitWidth => LocKey::FitWidth,
+            FitMode::Original => LocKey::FitOriginal,
+        };
+        menu = menu.item(
+            MenuItem::new(t(key))
+                .checked(session.fit_mode == fit)
+                .shortcut(fit.shortcut_key())
+                .on_select_tx(move |s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.set_fit_mode(fit, &mut s.prefs, tx);
+                    }
+                }),
+        );
+    }
+
+    menu = menu
+        .separator()
+        .item(
+            MenuItem::new(t(if session.direction == ReadingDirection::Rtl {
+                LocKey::DirectionRtl
+            } else {
+                LocKey::DirectionLtr
+            }))
+            .shortcut("T")
+            .on_select(|s: &mut AppState| {
+                s.reader_context_menu = None;
+                if let Some(r) = &mut s.reading {
+                    r.toggle_direction(&mut s.prefs);
+                }
+            }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::CoverOffset))
+                .checked(session.cover_page_offset)
+                .shortcut("C")
+                .on_select(|s: &mut AppState| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.toggle_cover_page_offset(&mut s.prefs);
+                    }
+                }),
+        )
+        .separator()
+        .item(
+            MenuItem::new(t(LocKey::ResetZoom))
+                .shortcut("0")
+                .on_select_tx(|s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.reset_zoom(true, tx);
+                    }
+                }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::FullScreen))
+                .checked(is_full_screen)
+                .shortcut("F")
+                .on_select_tx(move |s: &mut AppState, tx| {
+                    s.reader_context_menu = None;
+                    tx.set_full_screen(!is_full_screen);
+                }),
+        )
+        .item(
+            MenuItem::new(t(LocKey::OpenControls))
+                .shortcut("?")
+                .on_select(|s: &mut AppState| {
+                    s.reader_context_menu = None;
+                    if let Some(r) = &mut s.reading {
+                        r.show_help();
+                    }
+                }),
+        )
+        .separator()
+        .item(
+            MenuItem::new(t(LocKey::BackToLibrary))
+                .shortcut("Esc")
+                .on_select(|s: &mut AppState| {
+                    s.reader_context_menu = None;
+                    s.close_reader();
+                }),
+        )
+        .trigger(trigger);
+
+    menu.build(kit, overlays)
+}
+
+fn loading_chapter_view() -> El {
+    el().w_full().h_full().center().child(
+        col()
+            .items_center()
+            .gap(12.0)
+            .child(icon(&icons::BOOK_CLOSED, 28.0).color(Theme::ACCENT_SOFT))
+            .child(
+                text(t(LocKey::LoadingChapter))
+                    .font(Theme::ui_font(13.0, 500.0))
+                    .color(Theme::TEXT_SECONDARY),
+            ),
+    )
+}
+
+fn corner_page_pill(session: &ReadingSession) -> El {
+    let pages = session.current_page_label();
+    let label = match session.chapter_suffix() {
+        Some(ch) => format!("{ch}  ·  {pages}"),
+        None => pages,
+    };
+
+    el().key("corner-page-pill")
+        .pin(None, None, Some(16.0), Some(14.0))
+        .px(10.0)
+        .py(5.0)
+        .radius(999.0)
+        .backdrop_blur(14.0)
+        .fill(Theme::PANEL.alpha(0.75))
+        .border(1.0, Theme::STROKE)
+        .child(
+            text(label)
+                .font(Theme::mono_font(11.0, 600.0))
+                .color(Theme::TEXT_SECONDARY),
+        )
+}
+
+fn is_at_end_of_chapter(session: &ReadingSession) -> bool {
+    let total = session.total_pages();
+    if total == 0 {
+        return false;
+    }
+    if session.layout_mode == LayoutMode::Webtoon {
+        session.current_page_index + 1 >= total
+    } else {
+        session.spread_index + 1 >= session.spreads.len()
+    }
+}
+
+fn end_of_chapter_pill(session: &ReadingSession) -> Option<El> {
+    let idx = session
+        .manga
+        .chapters
+        .iter()
+        .position(|c| c.id == session.chapter.id)?;
+    let next_ch = session.manga.chapters.get(idx + 1)?;
+    let label = tf1(LocKey::ToastNextUp, &next_ch.title);
+
+    Some(
+        el().key("end-of-chapter-pill")
+            .pin(None, None, Some(16.0), Some(48.0))
+            .role("button")
+            .label(label.clone())
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .px(14.0)
+            .py(8.0)
+            .radius(999.0)
+            .backdrop_blur(18.0)
+            .fill(Theme::ACCENT.alpha(0.92))
+            .hover(Theme::ACCENT_SOFT)
+            .border(1.0, Theme::rgba(1.0, 1.0, 1.0, 0.22))
+            .shadow(8.0, 20.0, Theme::rgba(0.0, 0.0, 0.0, 0.55))
+            .on_press_tx(|s: &mut AppState, tx| s.reader_next_chapter(tx))
+            .child(
+                row()
+                    .gap(8.0)
+                    .items_center()
+                    .a11y_hidden()
+                    .child(
+                        text(label)
+                            .font(Theme::ui_font(12.0, 600.0))
+                            .color(Color::WHITE),
+                    )
+                    .child(icon(&icons::ARROW_RIGHT, 12.0).color(Color::WHITE)),
+            ),
+    )
+}
+
+fn toast_pill(msg: &str) -> El {
+    row()
+        .key("reader-toast")
+        .w_full()
+        .pin(Some(0.0), None, Some(0.0), Some(28.0))
+        .center()
+        .child(
+            el().px(14.0)
+                .py(8.0)
+                .radius(999.0)
+                .backdrop_blur(18.0)
+                .fill(Theme::PANEL_STRONG.alpha(0.92))
+                .border(1.0, Theme::STROKE_STRONG)
+                .shadow(10.0, 24.0, Theme::rgba(0.0, 0.0, 0.0, 0.65))
+                .child(
+                    text(msg.to_owned())
+                        .font(Theme::ui_font(12.5, 600.0))
+                        .color(Theme::TEXT_PRIMARY)
+                        .align(Align::Center),
+                ),
+        )
+}

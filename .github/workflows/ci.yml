@@ -23,17 +23,30 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Select Swift 6 Xcode
-        run: |
-          sudo xcode-select -s "$(Scripts/select-xcode.sh)"
-          swift --version
-          xcodebuild -version
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build (warnings are errors)
-        run: swift build -c release -Xswiftc -warnings-as-errors
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo build --release
 
       - name: Test
-        run: swift test
+        run: cargo test
+
+      - name: Lint formatting
+        run: cargo fmt --check
 
       - name: Build app bundle
         env:

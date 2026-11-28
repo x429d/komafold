@@ -18,10 +18,16 @@ fi
 
 cd "$ROOT"
 
-echo "==> swift build -c $CONFIG"
-swift build -c "$CONFIG"
+if [[ "$CONFIG" == "release" ]]; then
+    echo "==> cargo build --release"
+    cargo build --release
+    BIN="$ROOT/target/release/mangla"
+else
+    echo "==> cargo build"
+    cargo build
+    BIN="$ROOT/target/debug/mangla"
+fi
 
-BIN="$(swift build -c "$CONFIG" --show-bin-path)/Mangla"
 if [[ ! -x "$BIN" ]]; then
     echo "error: binary not found at $BIN" >&2
     exit 1
