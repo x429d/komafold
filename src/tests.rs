@@ -792,26 +792,29 @@ fn headless_rune_scenes_render_and_handle_interactions() {
     assert!(rt.find("reader-page-canvas").is_some());
     assert!(rt.find("reader-sidebar").is_some());
 
-    let sidebar_rect = rt
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some("reader-sidebar"))
-        .unwrap()
-        .rect;
-    let lights_rect = rt
-        .elements()
-        .into_iter()
-        .find(|e| e.key.as_deref() == Some("window-traffic-lights"))
-        .unwrap()
-        .rect;
-    assert!(
-        lights_rect[0] >= sidebar_rect[0]
-            && lights_rect[1] >= sidebar_rect[1]
-            && lights_rect[0] + lights_rect[2] <= sidebar_rect[0] + sidebar_rect[2]
-            && lights_rect[1] + lights_rect[3] <= sidebar_rect[1] + sidebar_rect[3],
-        "traffic lights {lights_rect:?} must sit inside reader sidebar {sidebar_rect:?}"
-    );
-    assert!((lights_rect[0] - 30.0).abs() < 1.0);
+    #[cfg(target_os = "macos")]
+    {
+        let sidebar_rect = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("reader-sidebar"))
+            .unwrap()
+            .rect;
+        let lights_rect = rt
+            .elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some("window-traffic-lights"))
+            .unwrap()
+            .rect;
+        assert!(
+            lights_rect[0] >= sidebar_rect[0]
+                && lights_rect[1] >= sidebar_rect[1]
+                && lights_rect[0] + lights_rect[2] <= sidebar_rect[0] + sidebar_rect[2]
+                && lights_rect[1] + lights_rect[3] <= sidebar_rect[1] + sidebar_rect[3],
+            "traffic lights {lights_rect:?} must sit inside reader sidebar {sidebar_rect:?}"
+        );
+        assert!((lights_rect[0] - 30.0).abs() < 1.0);
+    }
 
     click_key(&mut rt, "sidebar-help");
     rt.frame(0.4);
