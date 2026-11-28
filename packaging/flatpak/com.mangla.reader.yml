@@ -15,6 +15,9 @@ finish-args:
 modules:
   - name: mangla
     buildsystem: simple
+    build-options:
+      no-debuginfo: true
+      strip: false
     build-commands:
       - install -Dm755 mangla /app/bin/mangla
       - install -Dm644 com.mangla.reader.desktop /app/share/applications/com.mangla.reader.desktop
