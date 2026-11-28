@@ -4,15 +4,15 @@ Describe the problem and the change.
 
 ## Tests
 
-- [ ] `swift build -c release -Xswiftc -warnings-as-errors`
-- [ ] `swift test`
-- [ ] `swift format lint --recursive Sources Tests`
+- [ ] `RUSTFLAGS="-D warnings" cargo build --release`
+- [ ] `RUSTFLAGS="-D warnings" cargo test`
+- [ ] `cargo fmt --check`
 - [ ] Added or updated a regression test for a behavior change
 
 ## Checklist
 
 - [ ] The change is focused and the commits are atomic.
-- [ ] No new runtime dependency.
-- [ ] User-visible strings are in the localization catalog with English and Russian entries.
+- [ ] No unnecessary dependencies or network access.
+- [ ] User-visible strings are in `src/core/localization.rs` with English and Russian entries.
 - [ ] No personal paths, secrets, or private library screenshots.
 - [ ] Documentation and CHANGELOG are updated when needed.

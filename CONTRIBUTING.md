@@ -1,24 +1,24 @@
 # Contributing to Mangla
 
-Thanks for helping improve Mangla. Keep changes focused, tested, and consistent with the existing Swift style.
+Thanks for helping improve Mangla. Keep changes focused, tested, and consistent with the Rust/Rune codebase.
 
 ## Build and test
 
 ```bash
-swift build -c release -Xswiftc -warnings-as-errors
-swift test
+RUSTFLAGS="-D warnings" cargo build --release
+cargo test
+cargo fmt --check
 ./Scripts/build-app.sh
 ```
 
-The project has no external runtime dependencies. Do not add one without discussing it in an issue first.
+The project avoids unnecessary dependencies and makes zero network requests. Do not add a new crate without discussing it in an issue first.
 
 ## Style
 
-- Swift 6 language mode; keep `@MainActor` on UI-bound types and `Sendable` honest.
-- Follow the Swift API Design Guidelines. Prefer clear names to comments.
+- Clean idiomatic Rust (edition 2024). Keep UI rendering declarative in `src/ui/` and business logic testable in `src/core/` and `src/state/`.
 - Comments explain why, not what. No commented-out code, author banners, or unreferenced work items.
-- Run `swift format lint --recursive Sources Tests` before opening a PR. Apply the committed `.swift-format` configuration with `swift format format --in-place --recursive Sources Tests`.
-- User-visible strings belong in `Sources/Mangla/Core/LocalizationCatalog.swift`, with both English and Russian entries.
+- Run `cargo fmt --check` before opening a PR (`cargo fmt` to format).
+- User-visible strings belong in `src/core/localization.rs`, with both English and Russian entries.
 
 ## Commits
 
@@ -34,4 +34,4 @@ Use Conventional Commits: `fix:`, `refactor:`, `style:`, `docs:`, `ci:`, `test:`
 
 ## Reporting bugs
 
-Use the bug report template and include the macOS version, steps to reproduce, and whether the problem happens with a folder-based library. Remove personal folder names and paths from screenshots and logs.
+Use the bug report template and include the OS and version, steps to reproduce, and whether the problem happens with a folder-based library. Remove personal folder names and paths from screenshots and logs.

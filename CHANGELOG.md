@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Rewrote Mangla in Rust (edition 2024) with the GPU-rendered Rune UI framework, preserving all existing library, reader, archive, PDF, localization, and persistence features.
+- Added cross-platform support for Windows (`%LOCALAPPDATA%\Mangla`, `hayro` PDF rendering, `tar.exe`/`unrar`/`7z` CBR extraction) and Linux (XDG directories, `hayro`, `.tar.gz` and Flatpak packaging).
+- Enabled Fit Height (`H`), Fit Width (`W`), and Original (`O`) modes plus anchored zoom/pan in Webtoon mode.
+
 ## [1.3.1] - 2026-11-28
 
 ### Added
