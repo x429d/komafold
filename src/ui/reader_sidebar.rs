@@ -49,8 +49,12 @@ pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>
         .border_sides([0.0, 1.0, 0.0, 0.0], Theme::STROKE)
         .shadow(8.0, 22.0, Theme::rgba(0.0, 0.0, 0.0, 0.48))
         .on_hover_change(|s: &mut AppState, hovering, tx| {
+            let mut visibility_changed = false;
             if let Some(r) = &mut s.reading {
-                r.chrome.set_side_hovered(hovering, tx);
+                visibility_changed = r.chrome.set_side_hovered(hovering, tx);
+            }
+            if !visibility_changed {
+                tx.live_only();
             }
         })
         .on_background_press(|_s: &mut AppState| {})

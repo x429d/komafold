@@ -1382,6 +1382,56 @@ fn e2e_reader_single_spread_pan_wheel_zoom_chapter_transition_and_modals() {
     });
     rt.frame(1.0 / 60.0);
     assert_eq!(rt.state.reading.as_ref().unwrap().current_page_index, 1);
+
+    // 9. Reader sidebar opens reliably from left edge (within 20pt), stays alive inside 280pt,
+    //    auto-hides after 420ms outside, and toggles via Cmd+\
+    rt.state.reading.as_mut().unwrap().chrome.hide_all();
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.reading.as_ref().unwrap().chrome.is_side_visible);
+
+    rt.pointer_move(14.0, 300.0);
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.state.reading.as_ref().unwrap().chrome.is_side_visible,
+        "moving pointer within 20pt left edge must reveal sidebar"
+    );
+
+    rt.pointer_move(160.0, 300.0);
+    rt.frame(1.0 / 60.0);
+    assert!(
+        rt.state.reading.as_ref().unwrap().chrome.is_side_visible,
+        "sidebar must stay open inside 280pt keep-alive zone"
+    );
+
+    rt.pointer_move(500.0, 300.0);
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.reading.as_ref().unwrap().chrome.is_side_visible);
+    std::thread::sleep(std::time::Duration::from_millis(450));
+    rt.frame(0.5);
+    assert!(
+        !rt.state.reading.as_ref().unwrap().chrome.is_side_visible,
+        "sidebar must auto-hide after leaving keep-alive zone"
+    );
+
+    rt.key(KeyEvent {
+        key: Key::Command('\\'),
+        mods: Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.state.reading.as_ref().unwrap().chrome.is_side_visible);
+    rt.key(KeyEvent {
+        key: Key::Command('\\'),
+        mods: Mods {
+            cmd: true,
+            ..Mods::default()
+        },
+    });
+    rt.frame(1.0 / 60.0);
+    assert!(!rt.state.reading.as_ref().unwrap().chrome.is_side_visible);
 }
 
 #[test]

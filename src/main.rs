@@ -89,9 +89,9 @@ fn register_menus(mut app: App<AppState>) -> App<AppState> {
         file_close_reader = file_close_reader.key_equivalent(sc);
     }
 
-    let mut view_sidebar = MenuItem::new(t(LocKey::MenuToggleSidebar), |s: &mut AppState, _tx| {
-        if s.reading.is_some() {
-            // In reader mode, sidebar reveal is edge-driven.
+    let mut view_sidebar = MenuItem::new(t(LocKey::MenuToggleSidebar), |s: &mut AppState, tx| {
+        if let Some(r) = &mut s.reading {
+            r.chrome.toggle_side(tx);
         } else {
             s.toggle_sidebar();
         }
@@ -200,6 +200,15 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     if ev.is_command('o') && !ev.mods.shift && !ev.mods.alt {
         s.prompt_add_collection(tx);
+        return true;
+    }
+
+    if ev.is_command('\\') && !ev.mods.ctrl && !ev.mods.shift && !ev.mods.alt {
+        if let Some(r) = &mut s.reading {
+            r.chrome.toggle_side(tx);
+        } else if !s.collections.is_empty() {
+            s.toggle_sidebar();
+        }
         return true;
     }
 

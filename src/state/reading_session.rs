@@ -37,11 +37,11 @@ impl Default for ReaderChromeState {
 }
 
 impl ReaderChromeState {
-    const SIDE_REVEAL_ZONE: f32 = 8.0;
+    const SIDE_REVEAL_ZONE: f32 = 20.0;
     const SIDE_KEEP_ALIVE_ZONE: f32 = 280.0;
     const HIDE_DELAY: Duration = Duration::from_millis(420);
 
-    pub fn update_pointer(&mut self, x_from_left: f32, tx: &mut Tx) {
+    pub fn update_pointer(&mut self, x_from_left: f32, tx: &mut Tx) -> bool {
         let side_limit = if self.is_side_visible {
             Self::SIDE_KEEP_ALIVE_ZONE
         } else {
@@ -49,31 +49,55 @@ impl ReaderChromeState {
         };
         let near_side = x_from_left <= side_limit;
         if near_side == self.pointer_near_side {
-            return;
+            return false;
         }
         self.pointer_near_side = near_side;
         if near_side {
+            let was_visible = self.is_side_visible;
             self.reveal_side();
+            if !was_visible {
+                tx.animated();
+            }
+            !was_visible
         } else {
             self.schedule_side_hide(tx);
+            false
         }
     }
 
-    pub fn pointer_exited(&mut self, tx: &mut Tx) {
+    pub fn pointer_exited(&mut self, tx: &mut Tx) -> bool {
         self.pointer_near_side = false;
         self.schedule_side_hide(tx);
+        false
     }
 
-    pub fn set_side_hovered(&mut self, hovering: bool, tx: &mut Tx) {
+    pub fn set_side_hovered(&mut self, hovering: bool, tx: &mut Tx) -> bool {
         if hovering == self.is_side_hovered {
-            return;
+            return false;
         }
         self.is_side_hovered = hovering;
         if hovering {
+            let was_visible = self.is_side_visible;
             self.reveal_side();
-        } else if !self.pointer_near_side {
-            self.schedule_side_hide(tx);
+            if !was_visible {
+                tx.animated();
+            }
+            !was_visible
+        } else {
+            if !self.pointer_near_side {
+                self.schedule_side_hide(tx);
+            }
+            false
         }
+    }
+
+    pub fn toggle_side(&mut self, tx: &mut Tx) {
+        if self.is_side_visible {
+            self.hide_all();
+        } else {
+            self.reveal_side();
+        }
+        tx.animated();
     }
 
     pub fn hide_all(&mut self) {
@@ -305,6 +329,7 @@ impl ReadingSession {
         }
 
         if self.chrome.poll(now) {
+            tx.animated();
             changed = true;
         }
 

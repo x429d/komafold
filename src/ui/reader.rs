@@ -13,8 +13,9 @@ use crate::ui::reader_overlays::{
 use crate::ui::reader_sidebar::reader_sidebar;
 use crate::ui::theme::{Theme, icons};
 use rune::{
-    Align, Color, Cursor, Cx, Drag, El, GesturePhase, MagnifyEvent, Phase, PointerButton,
-    PointerEvent, PointerPress, ScrollPos, SurfaceFit, WheelEvent, col, el, icon, row, text,
+    Align, Color, Cursor, Curve, Cx, Drag, Easing, El, GesturePhase, MagnifyEvent, Phase,
+    PointerButton, PointerEvent, PointerPress, ScrollPos, SurfaceFit, Transition, WheelEvent, col,
+    el, icon, row, text,
 };
 use rune_kit::{Kit, Menu, MenuItem, ScrollBar};
 use std::time::{Duration, Instant};
@@ -43,14 +44,22 @@ pub fn reader_view(
         .h_full()
         .fill(Theme::READER_BACKGROUND)
         .on_pointer_move_local(|s: &mut AppState, ev: PointerEvent, tx| {
+            let mut visibility_changed = false;
             if let Some(r) = &mut s.reading {
                 r.last_pointer_viewport = [ev.x, ev.y];
-                r.chrome.update_pointer(ev.x, tx);
+                visibility_changed = r.chrome.update_pointer(ev.x, tx);
+            }
+            if !visibility_changed {
+                tx.live_only();
             }
         })
         .on_hover_change(|s: &mut AppState, hovered, tx| {
+            let mut visibility_changed = false;
             if !hovered && let Some(r) = &mut s.reading {
-                r.chrome.pointer_exited(tx);
+                visibility_changed = r.chrome.pointer_exited(tx);
+            }
+            if !visibility_changed {
+                tx.live_only();
             }
         })
         .on_button(|s: &mut AppState, btn: PointerButton, tx| {
@@ -97,6 +106,11 @@ pub fn reader_view(
         root = root.child(
             el().key("reader-sidebar-pin")
                 .pin(Some(0.0), Some(0.0), None, Some(0.0))
+                .transition(Transition::offset(-36.0, 0.0).combined(Transition::opacity()))
+                .transition_motion(
+                    Curve::tween(0.20, Easing::EASE_OUT),
+                    Curve::tween(0.16, Easing::EASE_IN),
+                )
                 .child(reader_sidebar(s, session, cx)),
         );
     }
