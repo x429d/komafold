@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-11-28
+
 ### Added
 
 - Spread mode keeps the first page as a cover by default, so subsequent two-page spreads match the artwork. The offset can be switched from the reader sidebar or with `C` in spread mode.
