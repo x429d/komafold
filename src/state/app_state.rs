@@ -118,7 +118,7 @@ impl AppState {
             hovered_manga_id: None,
             fallback_edit: TextEdit::new(""),
             reader_context_menu: None,
-            window_size: [1440.0, 900.0],
+            window_size: [1280.0, 820.0],
             waker: None,
             scan_generation: Arc::new(ScanGeneration::new()),
             scan_tx,
@@ -839,7 +839,7 @@ impl AppState {
         if self.sidebar_collapsed {
             self.sidebar_collapsed = false;
         }
-        tx.focus("library-search", true);
+        tx.focus("sidebar-search-input", true);
     }
 
     pub fn move_library_selection(&mut self, direction: LibraryMoveDirection) {
@@ -921,11 +921,13 @@ impl AppState {
     }
 
     pub fn resume_page(&self, manga: &MangaItem, chapter: &ChapterItem) -> usize {
-        self.progress_map()
+        let saved = self
+            .progress_map()
             .and_then(|m| m.get(&manga.id))
             .and_then(|mp| mp.chapters.get(&chapter.id))
             .map(|cp| cp.page_index)
-            .unwrap_or(0)
+            .unwrap_or(0);
+        saved.min(chapter.page_count().saturating_sub(1))
     }
 
     pub fn record_progress(
@@ -1000,7 +1002,7 @@ impl AppState {
             mp.last_chapter_id = manga.chapters.last().map(|c| c.id.clone());
             mp.updated_at = now;
         } else {
-            col_map.insert(manga.id.clone(), MangaProgress::default());
+            col_map.remove(&manga.id);
         }
         self.schedule_save(tx);
     }
@@ -1268,6 +1270,36 @@ impl AppState {
             }
         }
         None
+    }
+
+    pub fn reader_step(&mut self, forward: bool, tx: &mut Tx) {
+        let outcome = {
+            let Some(r) = &mut self.reading else {
+                return;
+            };
+            if forward { r.next(tx) } else { r.previous(tx) }
+        };
+        match outcome {
+            Some(true) => self.reader_next_chapter(tx),
+            Some(false) => self.reader_previous_chapter(tx),
+            None => {}
+        }
+    }
+
+    pub fn reader_screen_step(&mut self, forward: bool, tx: &mut Tx) {
+        let handled = {
+            let Some(r) = &mut self.reading else {
+                return;
+            };
+            if r.scroll_screen(forward, tx) {
+                true
+            } else {
+                r.layout_mode != crate::models::LayoutMode::Webtoon && r.zoom > 1.001
+            }
+        };
+        if !handled {
+            self.reader_step(forward, tx);
+        }
     }
 
     pub fn reader_next_chapter(&mut self, tx: &mut Tx) {

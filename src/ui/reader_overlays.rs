@@ -66,6 +66,16 @@ pub fn chapter_picker_overlay(s: &AppState, session: &ReadingSession, kit: &Kit)
                 .on_edit(|s: &mut AppState| match &mut s.reading {
                     Some(r) => &mut r.chapter_query_edit,
                     None => &mut s.fallback_edit,
+                })
+                .on_submit(|s: &mut AppState, tx| {
+                    let first = s
+                        .reading
+                        .as_ref()
+                        .and_then(|r| r.chapter_entries().into_iter().next())
+                        .map(|e| e.chapter);
+                    if let Some(ch) = first {
+                        s.reader_open_chapter(ch, tx);
+                    }
                 }),
         );
 

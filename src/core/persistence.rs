@@ -4,7 +4,8 @@ use crate::models::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock, mpsc};
 use uuid::Uuid;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -220,17 +221,48 @@ impl StatePersistence {
         LOCK.get_or_init(|| Mutex::new(()))
     }
 
+    fn save_seq() -> &'static AtomicU64 {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        &SEQ
+    }
+
+    fn save_sender() -> &'static Mutex<mpsc::Sender<(u64, LibraryState)>> {
+        static SENDER: OnceLock<Mutex<mpsc::Sender<(u64, LibraryState)>>> = OnceLock::new();
+        SENDER.get_or_init(|| {
+            let (tx, rx) = mpsc::channel::<(u64, LibraryState)>();
+            let _ = std::thread::Builder::new()
+                .name("mangla-save".into())
+                .spawn(move || {
+                    while let Ok(mut latest) = rx.recv() {
+                        // Drain any newer queued states so stale snapshots are skipped.
+                        while let Ok(newer) = rx.try_recv() {
+                            latest = newer;
+                        }
+                        let _guard = Self::write_lock().lock().unwrap_or_else(|e| e.into_inner());
+                        if latest.0 == Self::save_seq().load(Ordering::SeqCst)
+                            && let Err(e) = Self::store().write(&latest.1)
+                        {
+                            log::error!("Could not save library state: {e}");
+                        }
+                    }
+                });
+            Mutex::new(tx)
+        })
+    }
+
     pub fn load() -> Option<LibraryState> {
         Self::store().load()
     }
 
     pub fn save_queued(state: LibraryState) {
-        std::thread::spawn(move || {
-            Self::save_synchronously(&state);
-        });
+        let seq = Self::save_seq().fetch_add(1, Ordering::SeqCst) + 1;
+        if let Ok(tx) = Self::save_sender().lock() {
+            let _ = tx.send((seq, state));
+        }
     }
 
     pub fn save_synchronously(state: &LibraryState) {
+        Self::save_seq().fetch_add(1, Ordering::SeqCst);
         let _guard = Self::write_lock().lock().unwrap_or_else(|e| e.into_inner());
         if let Err(e) = Self::store().write(state) {
             log::error!("Could not save library state: {e}");

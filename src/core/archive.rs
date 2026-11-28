@@ -158,10 +158,32 @@ impl ZipArchiveReader {
         Ok(entries)
     }
 
+    fn read_open_entry<R: Read>(
+        path: &Path,
+        entry: &mut zip::read::ZipFile<'_, R>,
+    ) -> Result<Vec<u8>, ArchiveError> {
+        if entry.size() > Self::MAX_ENTRY_BYTES {
+            return Err(ArchiveError::TooLarge(path.to_path_buf()));
+        }
+        let mut buf = Vec::with_capacity(entry.size().min(16 * 1024 * 1024) as usize);
+        let mut limited = entry.take(Self::MAX_ENTRY_BYTES + 1);
+        limited
+            .read_to_end(&mut buf)
+            .map_err(|_| ArchiveError::Corrupt(path.to_path_buf()))?;
+        if buf.len() as u64 > Self::MAX_ENTRY_BYTES {
+            return Err(ArchiveError::TooLarge(path.to_path_buf()));
+        }
+        Ok(buf)
+    }
+
     pub fn read_entry(path: &Path, target_entry: &str) -> Result<Vec<u8>, ArchiveError> {
         let file = File::open(path).map_err(|_| ArchiveError::Unreadable(path.to_path_buf()))?;
         let mut archive =
             zip::ZipArchive::new(file).map_err(|_| ArchiveError::Corrupt(path.to_path_buf()))?;
+
+        if let Ok(mut entry) = archive.by_name(target_entry) {
+            return Self::read_open_entry(path, &mut entry);
+        }
 
         for idx in 0..archive.len() {
             let matches_name = {
@@ -182,18 +204,7 @@ impl ZipArchiveReader {
                     }
                     _ => ArchiveError::Corrupt(path.to_path_buf()),
                 })?;
-                if entry.size() > Self::MAX_ENTRY_BYTES {
-                    return Err(ArchiveError::TooLarge(path.to_path_buf()));
-                }
-                let mut buf = Vec::with_capacity(entry.size().min(16 * 1024 * 1024) as usize);
-                let mut limited = (&mut entry).take(Self::MAX_ENTRY_BYTES + 1);
-                limited
-                    .read_to_end(&mut buf)
-                    .map_err(|_| ArchiveError::Corrupt(path.to_path_buf()))?;
-                if buf.len() as u64 > Self::MAX_ENTRY_BYTES {
-                    return Err(ArchiveError::TooLarge(path.to_path_buf()));
-                }
-                return Ok(buf);
+                return Self::read_open_entry(path, &mut entry);
             }
         }
         Err(ArchiveError::EntryMissing(
@@ -359,9 +370,12 @@ impl ArchiveListing {
             }
         };
 
+        let mut seen = HashSet::new();
         let mut images: Vec<String> = raw_entries
             .into_iter()
-            .filter(|e| PageFormat::is_image_entry(e))
+            .map(|e| PageFormat::normalized_entry_path(&e))
+            .filter(|e| !e.is_empty() && !e.ends_with('/') && PageFormat::is_image_entry(e))
+            .filter(|e| seen.insert(e.clone()))
             .collect();
         images.sort_by(|a, b| PageFormat::page_order(a, b));
 

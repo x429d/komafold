@@ -183,6 +183,21 @@ fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
 }
 
 fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if s.about_open {
+        if matches!(ev.key, Key::Escape) {
+            s.about_open = false;
+            return true;
+        }
+        return false;
+    }
+    if s.error_message.is_some() {
+        if matches!(ev.key, Key::Escape) {
+            s.error_message = None;
+            return true;
+        }
+        return false;
+    }
+
     if ev.is_command('o') && !ev.mods.shift && !ev.mods.alt {
         s.prompt_add_collection(tx);
         return true;
@@ -197,6 +212,13 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
     }
 
     if let Some(r) = &mut s.reading {
+        if s.reader_context_menu.is_some() {
+            if matches!(ev.key, Key::Escape) {
+                s.reader_context_menu = None;
+                return true;
+            }
+            return false;
+        }
         if r.is_page_entry_visible {
             if matches!(ev.key, Key::Escape) {
                 r.cancel_page_entry();
@@ -229,25 +251,15 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
         match cmd {
             ReaderKeyCommand::PageLeft => {
-                if ReaderInteraction::is_next_for_arrow(r.direction, true) {
-                    r.next(tx);
-                } else {
-                    r.previous(tx);
-                }
+                let forward = ReaderInteraction::is_next_for_arrow(r.direction, true);
+                s.reader_step(forward, tx);
             }
             ReaderKeyCommand::PageRight => {
-                if ReaderInteraction::is_next_for_arrow(r.direction, false) {
-                    r.next(tx);
-                } else {
-                    r.previous(tx);
-                }
+                let forward = ReaderInteraction::is_next_for_arrow(r.direction, false);
+                s.reader_step(forward, tx);
             }
-            ReaderKeyCommand::PageForward => {
-                r.next(tx);
-            }
-            ReaderKeyCommand::PageBackward => {
-                r.previous(tx);
-            }
+            ReaderKeyCommand::PageForward => s.reader_step(true, tx),
+            ReaderKeyCommand::PageBackward => s.reader_step(false, tx),
             ReaderKeyCommand::ChapterForward => s.reader_next_chapter(tx),
             ReaderKeyCommand::ChapterBackward => s.reader_previous_chapter(tx),
             ReaderKeyCommand::ChapterList => r.toggle_chapter_picker(tx),
@@ -256,12 +268,8 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 let last = r.total_pages().saturating_sub(1);
                 r.go_to_page(last, tx);
             }
-            ReaderKeyCommand::ScreenForward => {
-                r.scroll_screen(true, tx);
-            }
-            ReaderKeyCommand::ScreenBackward => {
-                r.scroll_screen(false, tx);
-            }
+            ReaderKeyCommand::ScreenForward => s.reader_screen_step(true, tx),
+            ReaderKeyCommand::ScreenBackward => s.reader_screen_step(false, tx),
             ReaderKeyCommand::Layout(mode) => r.set_layout_mode(mode, &mut s.prefs, tx),
             ReaderKeyCommand::ToggleDirection => r.toggle_direction(&mut s.prefs),
             ReaderKeyCommand::ToggleCoverPageOffset => r.toggle_cover_page_offset(&mut s.prefs),
@@ -279,14 +287,6 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
     // Modal Escape dismissal on library / welcome
     if matches!(ev.key, Key::Escape) {
-        if s.about_open {
-            s.about_open = false;
-            return true;
-        }
-        if s.error_message.is_some() {
-            s.error_message = None;
-            return true;
-        }
         if s.sort_menu_open
             || s.actions_menu_open
             || s.collection_context_menu.is_some()

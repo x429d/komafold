@@ -333,13 +333,7 @@ fn scrubber_section(session: &ReadingSession) -> El {
             }),
             if is_rtl { can_fwd } else { can_back },
             move |s, tx| {
-                if let Some(r) = &mut s.reading {
-                    if is_rtl {
-                        r.next(tx);
-                    } else {
-                        r.previous(tx);
-                    }
-                }
+                s.reader_step(is_rtl, tx);
             },
         ))
         .child(
@@ -376,13 +370,7 @@ fn scrubber_section(session: &ReadingSession) -> El {
             }),
             if is_rtl { can_back } else { can_fwd },
             move |s, tx| {
-                if let Some(r) = &mut s.reading {
-                    if is_rtl {
-                        r.previous(tx);
-                    } else {
-                        r.next(tx);
-                    }
-                }
+                s.reader_step(!is_rtl, tx);
             },
         ));
 

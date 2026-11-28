@@ -1,7 +1,8 @@
 use crate::core::image_pipeline::{ImagePrefetcher, PageImageState};
 use crate::core::localization::{LocKey, t, tf1};
 use crate::core::reader_logic::{
-    PageLayoutCalculator, ReaderClickAction, ReaderInteraction, WebtoonStripLayout,
+    PageLayoutCalculator, ReaderClickAction, ReaderInteraction, ReaderScrollAxis, ReaderSideZone,
+    WebtoonStripLayout,
 };
 use crate::models::{FitMode, LayoutMode, PageRenderQuality, PageSlot, ReadingDirection};
 use crate::state::AppState;
@@ -16,6 +17,7 @@ use rune::{
     PointerEvent, PointerPress, ScrollPos, SurfaceFit, WheelEvent, col, el, icon, row, text,
 };
 use rune_kit::{Kit, Menu, MenuItem, ScrollBar};
+use std::time::{Duration, Instant};
 
 pub fn reader_view(
     s: &AppState,
@@ -42,6 +44,7 @@ pub fn reader_view(
         .fill(Theme::READER_BACKGROUND)
         .on_pointer_move_local(|s: &mut AppState, ev: PointerEvent, tx| {
             if let Some(r) = &mut s.reading {
+                r.last_pointer_viewport = [ev.x, ev.y];
                 r.chrome.update_pointer(ev.x, tx);
             }
         })
@@ -51,16 +54,16 @@ pub fn reader_view(
             }
         })
         .on_button(|s: &mut AppState, btn: PointerButton, tx| {
-            let Some(r) = &mut s.reading else {
+            if s.reading.is_none() {
                 return false;
-            };
+            }
             match btn {
                 PointerButton::Back => {
-                    r.previous(tx);
+                    s.reader_step(false, tx);
                     true
                 }
                 PointerButton::Forward => {
-                    r.next(tx);
+                    s.reader_step(true, tx);
                     true
                 }
                 _ => false,
@@ -140,8 +143,8 @@ fn page_canvas(
         .live_scale(&session.live_zoom)
         .live_offset(&session.live_pan);
 
-    let ox = layout.surface_rect[0];
-    let oy = layout.surface_rect[1];
+    let ox = (vp_w - layout.surface_rect[2]) * 0.5;
+    let oy = (vp_h - layout.surface_rect[3]) * 0.5;
     for (slot, rect) in slots.iter().zip(layout.page_rects.iter()) {
         let [rx, ry, pw, ph] = *rect;
         let card = page_image_box(slot, quality, pw, ph)
@@ -162,90 +165,137 @@ fn page_canvas(
             Cursor::Default
         })
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
-            let Some(r) = &mut s.reading else {
-                return;
-            };
-            if r.zoom > 1.01 {
-                match d.phase {
-                    Phase::Down => {
-                        r.drag_pan_start = r.pan;
-                        tx.live_only();
+            let click_action = {
+                let Some(r) = &mut s.reading else {
+                    return;
+                };
+                if r.can_pan() {
+                    match d.phase {
+                        Phase::Down => {
+                            r.drag_pan_start = r.pan;
+                            tx.live_only();
+                            None
+                        }
+                        Phase::Move => {
+                            if d.dx.hypot(d.dy) > 3.0 {
+                                let next = [r.drag_pan_start[0] + d.dx, r.drag_pan_start[1] + d.dy];
+                                r.set_camera(r.zoom, next);
+                            }
+                            tx.live_only();
+                            None
+                        }
+                        Phase::Up => {
+                            if d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
+                                let w = r.viewport_size[0].max(1.0);
+                                Some(ReaderInteraction::click_action(d.x, w, r.direction))
+                            } else {
+                                tx.live_only();
+                                None
+                            }
+                        }
                     }
-                    Phase::Move => {
-                        let next = [r.drag_pan_start[0] + d.dx, r.drag_pan_start[1] + d.dy];
-                        r.set_camera(r.zoom, next);
-                        tx.live_only();
-                    }
-                    Phase::Up => {
-                        tx.live_only();
-                    }
+                } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
+                    let w = r.viewport_size[0].max(1.0);
+                    Some(ReaderInteraction::click_action(d.x, w, r.direction))
+                } else {
+                    None
                 }
-            } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
-                let w = r.viewport_size[0].max(1.0);
-                let action = ReaderInteraction::click_action(d.x, w, r.direction);
+            };
+            if let Some(action) = click_action {
                 match action {
-                    ReaderClickAction::Next => {
-                        r.next(tx);
-                    }
-                    ReaderClickAction::Previous => {
-                        r.previous(tx);
-                    }
+                    ReaderClickAction::Next => s.reader_step(true, tx),
+                    ReaderClickAction::Previous => s.reader_step(false, tx),
                     ReaderClickAction::None => {}
                 }
             }
         })
         .on_double_press_tx(|s: &mut AppState, tx| {
             if let Some(r) = &mut s.reading {
-                let center = [r.viewport_size[0] * 0.5, r.viewport_size[1] * 0.5];
-                r.smart_zoom_at(center, tx);
+                let anchor = r.last_pointer_viewport;
+                if r.zoom > 1.05
+                    || ReaderInteraction::side_zone(anchor[0], r.viewport_size[0])
+                        == ReaderSideZone::Middle
+                {
+                    r.smart_zoom_at(anchor, tx);
+                }
             }
         })
         .on_wheel(|s: &mut AppState, ev: WheelEvent, tx| {
-            let Some(r) = &mut s.reading else {
-                return false;
-            };
-            if ev.mods.cmd || ev.mods.ctrl {
-                let factor = (1.0 + (-ev.dy * 0.008)).clamp(0.75, 1.35);
-                let target = r.zoom * factor;
-                r.zoom_at(target, [ev.x, ev.y], false, tx);
-                return true;
-            }
-            if r.zoom > 1.01 {
-                let next = [r.pan[0] + ev.dx, r.pan[1] + ev.dy];
-                r.set_camera(r.zoom, next);
-                tx.live_only();
-                return true;
-            }
-            if ev.phase == GesturePhase::Ended {
-                r.wheel_accum = 0.0;
-                r.wheel_fired = false;
-                return false;
-            }
-            if r.wheel_fired {
-                return true;
-            }
-            let primary = if ev.dx.abs() >= ev.dy.abs() {
-                ev.dx
-            } else {
-                ev.dy
-            };
-            let axis = if ev.dx.abs() >= ev.dy.abs() {
-                crate::core::reader_logic::ReaderScrollAxis::Horizontal
-            } else {
-                crate::core::reader_logic::ReaderScrollAxis::Vertical
-            };
-            r.wheel_accum += primary;
-            let threshold = if ev.precise { 65.0 } else { 10.0 };
-            if r.wheel_accum.abs() >= threshold {
-                let is_next =
-                    ReaderInteraction::wheel_step_is_next(r.wheel_accum, axis, r.direction);
-                r.wheel_accum = 0.0;
-                r.wheel_fired = true;
-                if is_next {
-                    r.next(tx);
-                } else {
-                    r.previous(tx);
+            let step_dir = {
+                let Some(r) = &mut s.reading else {
+                    return false;
+                };
+                if ev.mods.cmd || ev.mods.ctrl {
+                    let scale = if ev.precise { 0.008 } else { 0.004 };
+                    let factor = (ev.dy * scale).exp().clamp(0.75, 1.35);
+                    let target = r.zoom * factor;
+                    r.zoom_at(target, [ev.x, ev.y], false, tx);
+                    return true;
                 }
+                let axis = ReaderInteraction::scroll_axis(ev.dx, ev.dy);
+                let allow_horiz_swipe =
+                    axis == ReaderScrollAxis::Horizontal && r.zoom <= 1.01 && r.fits_horizontally();
+                if r.can_pan() && !allow_horiz_swipe {
+                    let next = [r.pan[0] + ev.dx, r.pan[1] + ev.dy];
+                    r.set_camera(r.zoom, next);
+                    tx.live_only();
+                    return true;
+                }
+                let primary = if axis == ReaderScrollAxis::Horizontal {
+                    ev.dx
+                } else {
+                    ev.dy
+                };
+                if !ev.precise {
+                    if primary.abs() < 0.01 {
+                        return false;
+                    }
+                    let now = Instant::now();
+                    if r.last_wheel_step
+                        .is_some_and(|t| now.duration_since(t) < Duration::from_millis(110))
+                    {
+                        return true;
+                    }
+                    r.last_wheel_step = Some(now);
+                    Some(ReaderInteraction::wheel_step_is_next(
+                        primary,
+                        axis,
+                        r.direction,
+                    ))
+                } else {
+                    if matches!(ev.phase, GesturePhase::Began | GesturePhase::Ended) {
+                        r.wheel_accum = 0.0;
+                        r.wheel_fired = false;
+                        if ev.phase == GesturePhase::Ended {
+                            return false;
+                        }
+                    }
+                    let now = Instant::now();
+                    if r.wheel_fired
+                        && r.last_wheel_step
+                            .is_some_and(|t| now.duration_since(t) >= Duration::from_millis(420))
+                    {
+                        r.wheel_accum = 0.0;
+                        r.wheel_fired = false;
+                    }
+                    if r.wheel_fired {
+                        return true;
+                    }
+                    r.wheel_accum += primary;
+                    if r.wheel_accum.abs() >= 46.0 {
+                        let is_next =
+                            ReaderInteraction::wheel_step_is_next(r.wheel_accum, axis, r.direction);
+                        r.wheel_accum = 0.0;
+                        r.wheel_fired = true;
+                        r.last_wheel_step = Some(now);
+                        Some(is_next)
+                    } else {
+                        None
+                    }
+                }
+            };
+            if let Some(is_next) = step_dir {
+                s.reader_step(is_next, tx);
             }
             true
         })
@@ -309,26 +359,13 @@ fn webtoon_canvas(
             .key(format!("webtoon-page-{i}"))
             .w(pw)
             .h(h)
-            .on_layout_tx(move |s: &mut AppState, rect: [f32; 4], tx| {
-                let Some(r) = &mut s.reading else {
-                    return;
-                };
-                if rect[1] <= vp_h * 0.45 && rect[1] + rect[3] >= vp_h * 0.20 {
-                    if i != r.current_page_index {
-                        r.note_visible_page(i, tx);
-                    } else {
-                        tx.live_only();
-                    }
-                } else {
-                    tx.live_only();
-                }
-            })
             .child(inner);
         strip_col = strip_col.child(page_el);
     }
 
     let can_pan = session.can_pan();
     let scroll_live = session.webtoon_scroll.clone();
+    let waker = s.waker.clone();
 
     let viewport = col()
         .key("webtoon-scroll")
@@ -341,53 +378,71 @@ fn webtoon_canvas(
             Cursor::Default
         })
         .on_scroll_offset(move |pos: ScrollPos| {
+            let prev_y = scroll_live.get()[1];
             scroll_live.set(pos.offset);
+            if (pos.offset[1] - prev_y).abs() > 1.0
+                && let Some(w) = &waker
+            {
+                w();
+            }
         })
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
-            let Some(r) = &mut s.reading else {
-                return;
-            };
-            if r.can_pan() {
-                let layout =
-                    WebtoonStripLayout::make(&r.page_slots, r.fit_mode, r.viewport_size, r.zoom);
-                let vw = r.viewport_size[0].max(1.0);
-                let vh = r.viewport_size[1].max(1.0);
-                let max_x = (layout.strip_width.max(vw) - vw).max(0.0);
-                let max_y = (layout.total_height - vh).max(0.0);
-                match d.phase {
-                    Phase::Down => {
-                        r.drag_pan_start = r.webtoon_scroll.get();
-                        tx.live_only();
+            let click_action = {
+                let Some(r) = &mut s.reading else {
+                    return;
+                };
+                if r.can_pan() {
+                    let layout = WebtoonStripLayout::make(
+                        &r.page_slots,
+                        r.fit_mode,
+                        r.viewport_size,
+                        r.zoom,
+                    );
+                    let vw = r.viewport_size[0].max(1.0);
+                    let vh = r.viewport_size[1].max(1.0);
+                    let max_x = (layout.strip_width.max(vw) - vw).max(0.0);
+                    let max_y = (layout.total_height - vh).max(0.0);
+                    match d.phase {
+                        Phase::Down => {
+                            r.drag_pan_start = r.webtoon_scroll.get();
+                            tx.live_only();
+                        }
+                        Phase::Move => {
+                            let next_x = (r.drag_pan_start[0] - d.dx).clamp(0.0, max_x);
+                            let next_y = (r.drag_pan_start[1] - d.dy).clamp(0.0, max_y);
+                            r.webtoon_scroll.set([next_x, next_y]);
+                            tx.scroll_to_instant("webtoon-scroll", next_x, next_y);
+                            tx.live_only();
+                        }
+                        Phase::Up => {
+                            tx.live_only();
+                        }
                     }
-                    Phase::Move => {
-                        let next_x = (r.drag_pan_start[0] - d.dx).clamp(0.0, max_x);
-                        let next_y = (r.drag_pan_start[1] - d.dy).clamp(0.0, max_y);
-                        r.webtoon_scroll.set([next_x, next_y]);
-                        tx.scroll_to_instant("webtoon-scroll", next_x, next_y);
-                        tx.live_only();
-                    }
-                    Phase::Up => {
-                        tx.live_only();
-                    }
+                    None
+                } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
+                    let w = r.viewport_size[0].max(1.0);
+                    Some(ReaderInteraction::click_action(d.x, w, r.direction))
+                } else {
+                    None
                 }
-            } else if d.phase == Phase::Up && d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
-                let w = r.viewport_size[0].max(1.0);
-                let action = ReaderInteraction::click_action(d.x, w, r.direction);
+            };
+            if let Some(action) = click_action {
                 match action {
-                    ReaderClickAction::Next => {
-                        r.next(tx);
-                    }
-                    ReaderClickAction::Previous => {
-                        r.previous(tx);
-                    }
+                    ReaderClickAction::Next => s.reader_step(true, tx),
+                    ReaderClickAction::Previous => s.reader_step(false, tx),
                     ReaderClickAction::None => {}
                 }
             }
         })
         .on_double_press_tx(|s: &mut AppState, tx| {
             if let Some(r) = &mut s.reading {
-                let center = [r.viewport_size[0] * 0.5, r.viewport_size[1] * 0.5];
-                r.smart_zoom_at(center, tx);
+                let anchor = r.last_pointer_viewport;
+                if r.zoom > 1.05
+                    || ReaderInteraction::side_zone(anchor[0], r.viewport_size[0])
+                        == ReaderSideZone::Middle
+                {
+                    r.smart_zoom_at(anchor, tx);
+                }
             }
         })
         .on_wheel(|s: &mut AppState, ev: WheelEvent, tx| {
@@ -395,7 +450,8 @@ fn webtoon_canvas(
                 return false;
             };
             if ev.mods.cmd || ev.mods.ctrl {
-                let factor = (1.0 + (-ev.dy * 0.008)).clamp(0.75, 1.35);
+                let scale = if ev.precise { 0.008 } else { 0.004 };
+                let factor = (ev.dy * scale).exp().clamp(0.75, 1.35);
                 let target = r.zoom * factor;
                 r.zoom_at(target, [ev.x, ev.y], false, tx);
                 return true;
@@ -482,9 +538,7 @@ fn wrap_reader_context_menu(
                 .icon(&icons::CHEVRON_LEFT)
                 .on_select_tx(|s: &mut AppState, tx| {
                     s.reader_context_menu = None;
-                    if let Some(r) = &mut s.reading {
-                        r.previous(tx);
-                    }
+                    s.reader_step(false, tx);
                 }),
         )
         .item(
@@ -492,9 +546,7 @@ fn wrap_reader_context_menu(
                 .icon(&icons::CHEVRON_RIGHT)
                 .on_select_tx(|s: &mut AppState, tx| {
                     s.reader_context_menu = None;
-                    if let Some(r) = &mut s.reading {
-                        r.next(tx);
-                    }
+                    s.reader_step(true, tx);
                 }),
         )
         .item(

@@ -138,12 +138,14 @@ pub struct ReadingSession {
     pub live_pan: Live<[f32; 2]>,
     pub viewport_size: [f32; 2],
     pub webtoon_scroll: Live<[f32; 2]>,
+    last_tracked_scroll_y: f32,
 
     // Smooth animated zoom glide
     zoom_glide: Option<ZoomGlide>,
 
     // Drag / swipe / wheel gesture accumulators
     pub drag_pan_start: [f32; 2],
+    pub last_pointer_viewport: [f32; 2],
     pub swipe_accum: f32,
     pub swipe_fired: bool,
     pub wheel_accum: f32,
@@ -212,10 +214,12 @@ impl ReadingSession {
             pan: [0.0, 0.0],
             live_zoom: Live::new(1.0),
             live_pan: Live::new([0.0, 0.0]),
-            viewport_size: [1440.0, 900.0],
+            viewport_size: [1280.0, 820.0],
             webtoon_scroll: Live::new([0.0, 0.0]),
+            last_tracked_scroll_y: 0.0,
             zoom_glide: None,
             drag_pan_start: [0.0, 0.0],
+            last_pointer_viewport: [640.0, 410.0],
             swipe_accum: 0.0,
             swipe_fired: false,
             wheel_accum: 0.0,
@@ -347,7 +351,42 @@ impl ReadingSession {
             changed = true;
         }
 
+        if self.layout_mode == LayoutMode::Webtoon
+            && !self.is_loading_chapter
+            && !self.page_slots.is_empty()
+            && self.zoom_glide.is_none()
+        {
+            let sy = self.webtoon_scroll.get()[1].max(0.0);
+            if (sy - self.last_tracked_scroll_y).abs() > 0.5 {
+                self.last_tracked_scroll_y = sy;
+                let page = self.webtoon_page_at_scroll_y(sy);
+                if page != self.current_page_index {
+                    self.note_visible_page(page, tx);
+                    changed = true;
+                }
+            }
+        }
+
         changed
+    }
+
+    pub fn webtoon_page_at_scroll_y(&self, scroll_y: f32) -> usize {
+        if self.page_slots.is_empty() {
+            return 0;
+        }
+        let layout = WebtoonStripLayout::make(
+            &self.page_slots,
+            self.fit_mode,
+            self.viewport_size,
+            self.zoom,
+        );
+        let vh = self.viewport_size[1].max(1.0);
+        let max_y = (layout.total_height - vh).max(0.0);
+        if max_y > 1.0 && scroll_y >= max_y - 2.0 {
+            self.page_slots.len().saturating_sub(1)
+        } else {
+            layout.page_index_containing_y(scroll_y + vh * 0.25)
+        }
     }
 
     pub fn rebuild_spreads(&mut self, anchor_page: usize) {
@@ -484,7 +523,14 @@ impl ReadingSession {
 
     pub fn reset_camera_instant(&mut self) {
         self.zoom_glide = None;
-        self.set_camera(1.0, [0.0, 0.0]);
+        if self.layout_mode == LayoutMode::Webtoon {
+            self.set_camera(1.0, [0.0, 0.0]);
+            return;
+        }
+        let base = self.content_base_size();
+        let vh = self.viewport_size[1].max(1.0);
+        let top_pan_y = ((base[1] - vh) / 2.0).max(0.0);
+        self.set_camera(1.0, [0.0, top_pan_y]);
     }
 
     pub fn set_camera(&mut self, zoom: f32, pan: [f32; 2]) {
@@ -625,7 +671,7 @@ impl ReadingSession {
         let ay = anchor_viewport[1] - cy;
         let ratio = next_z / self.zoom.max(0.01);
         let next_pan = if (next_z - 1.0).abs() < 0.001 {
-            [0.0, 0.0]
+            self.clamp_pan(1.0, [0.0, self.pan[1]])
         } else {
             self.clamp_pan(
                 next_z,
@@ -775,6 +821,7 @@ impl ReadingSession {
             let h = new_strip.heights.get(page).copied().unwrap_or(1.0);
             let target_y = (top + frac * h).clamp(0.0, max_y);
             self.webtoon_scroll.set([0.0, target_y]);
+            self.last_tracked_scroll_y = target_y;
             tx.scroll_to_instant("webtoon-scroll", 0.0, target_y);
         }
     }
@@ -913,6 +960,7 @@ impl ReadingSession {
             .unwrap_or(0.0)
             .clamp(0.0, max_y);
         self.webtoon_scroll.set([0.0, target_y]);
+        self.last_tracked_scroll_y = target_y;
         tx.scroll_to_instant("webtoon-scroll", 0.0, target_y);
     }
 
@@ -952,6 +1000,7 @@ impl ReadingSession {
         self.spreads.clear();
         self.spread_index = 0;
         self.current_page_index = 0;
+        self.last_tracked_scroll_y = 0.0;
         self.reset_camera_instant();
         self.is_loading_chapter = true;
         self.is_chapter_picker_visible = false;

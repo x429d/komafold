@@ -508,20 +508,27 @@ mod mac {
         count
     }
 
-    fn pdf_upright_size(page: *const c_void) -> [f32; 2] {
+    fn pdf_box_and_size(page: *const c_void) -> (i32, [f32; 2]) {
+        let mut box_type = CG_PDF_CROP_BOX;
         let mut box_rect = unsafe { CGPDFPageGetBoxRect(page, CG_PDF_CROP_BOX) };
         if box_rect.size.width <= 0.0 || box_rect.size.height <= 0.0 {
+            box_type = CG_PDF_MEDIA_BOX;
             box_rect = unsafe { CGPDFPageGetBoxRect(page, CG_PDF_MEDIA_BOX) };
         }
         if box_rect.size.width <= 0.0 || box_rect.size.height <= 0.0 {
-            return [595.0, 842.0];
+            return (box_type, [595.0, 842.0]);
         }
         let angle = unsafe { CGPDFPageGetRotationAngle(page) }.rem_euclid(360);
-        if angle == 90 || angle == 270 {
+        let size = if angle == 90 || angle == 270 {
             [box_rect.size.height as f32, box_rect.size.width as f32]
         } else {
             [box_rect.size.width as f32, box_rect.size.height as f32]
-        }
+        };
+        (box_type, size)
+    }
+
+    fn pdf_upright_size(page: *const c_void) -> [f32; 2] {
+        pdf_box_and_size(page).1
     }
 
     pub fn pdf_page_size(path: &Path, page_index: usize) -> Option<[f32; 2]> {
@@ -558,7 +565,7 @@ mod mac {
             return None;
         }
 
-        let size = pdf_upright_size(page);
+        let (box_type, size) = pdf_box_and_size(page);
         let long_edge = (size[0] as f64).max(size[1] as f64);
         if long_edge <= 0.0 {
             unsafe { CGPDFDocumentRelease(doc) };
@@ -616,8 +623,7 @@ mod mac {
                     height: size[1] as f64,
                 },
             };
-            let page_transform =
-                CGPDFPageGetDrawingTransform(page, CG_PDF_CROP_BOX, points_rect, 0, true);
+            let page_transform = CGPDFPageGetDrawingTransform(page, box_type, points_rect, 0, true);
             CGContextScaleCTM(
                 ctx.0,
                 pw as f64 / size[0] as f64,
