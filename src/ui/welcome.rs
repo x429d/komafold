@@ -19,12 +19,7 @@ pub fn welcome_view(s: &AppState, cx: &Cx<AppState>, overlay_layer: &mut Vec<El>
         .pr(20.0)
         .window_drag();
     if !is_full_screen {
-        header = header.child(
-            el().pl(30.0)
-                .pt(14.0)
-                .pb(12.0)
-                .child(window_traffic_lights(false)),
-        );
+        header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
     }
     header = header.child(spacer());
 

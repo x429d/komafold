@@ -11,27 +11,24 @@ use rune::{
 
 pub const SIDEBAR_WIDTH: f32 = 250.0;
 
-pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
+pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
     let is_full_screen = cx.is_full_screen();
-    let top_inset = if is_full_screen { 14.0 } else { 42.0 };
 
-    let mut panel = col()
-        .key("reader-sidebar")
-        .w(SIDEBAR_WIDTH)
-        .max_h((s.window_size[1] - top_inset - 20.0).max(320.0))
-        .padding(14.0)
+    let mut header = row()
+        .key("reader-sidebar-header")
+        .w_full()
+        .h(if is_full_screen { 16.0 } else { 52.0 })
+        .items_center()
+        .window_drag();
+    if !is_full_screen {
+        header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
+    }
+
+    let mut controls = col()
+        .w_full()
+        .px(14.0)
+        .pb(16.0)
         .gap(14.0)
-        .radius(16.0)
-        .backdrop_blur(24.0)
-        .fill(Theme::PANEL_STRONG.alpha(0.88))
-        .border(1.0, Theme::STROKE_STRONG)
-        .shadow(16.0, 36.0, Theme::rgba(0.0, 0.0, 0.0, 0.58))
-        .on_hover_change(|s: &mut AppState, hovering, tx| {
-            if let Some(r) = &mut s.reading {
-                r.chrome.set_side_hovered(hovering, tx);
-            }
-        })
-        .on_background_press(|_s: &mut AppState| {})
         .child(top_row(session))
         .child(chapter_row(session))
         .child(scrubber_section(session))
@@ -39,22 +36,26 @@ pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>)
         .child(fit_section(session));
 
     if session.layout_mode != LayoutMode::Webtoon {
-        panel = panel.child(direction_and_cover_row(session));
+        controls = controls.child(direction_and_cover_row(session));
     }
 
-    panel = panel.child(zoom_and_footer_row(session, is_full_screen));
+    controls = controls.child(zoom_and_footer_row(session, is_full_screen));
 
-    let mut stack = col()
-        .key("reader-sidebar-container")
-        .pl(14.0)
-        .pt(14.0)
-        .gap(10.0);
-
-    if !is_full_screen {
-        stack = stack.child(el().pl(16.0).pt(12.0).child(window_traffic_lights(false)));
-    }
-
-    stack.child(panel)
+    col()
+        .key("reader-sidebar")
+        .w(SIDEBAR_WIDTH)
+        .h_full()
+        .fill(Theme::BACKGROUND_DEEP)
+        .border_sides([0.0, 1.0, 0.0, 0.0], Theme::STROKE)
+        .shadow(8.0, 22.0, Theme::rgba(0.0, 0.0, 0.0, 0.48))
+        .on_hover_change(|s: &mut AppState, hovering, tx| {
+            if let Some(r) = &mut s.reading {
+                r.chrome.set_side_hovered(hovering, tx);
+            }
+        })
+        .on_background_press(|_s: &mut AppState| {})
+        .child(header)
+        .child(controls)
 }
 
 fn top_row(session: &ReadingSession) -> El {

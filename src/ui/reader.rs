@@ -96,7 +96,7 @@ pub fn reader_view(
     if session.chrome.is_side_visible {
         root = root.child(
             el().key("reader-sidebar-pin")
-                .pin(Some(0.0), Some(0.0), None, None)
+                .pin(Some(0.0), Some(0.0), None, Some(0.0))
                 .child(reader_sidebar(s, session, cx)),
         );
     }

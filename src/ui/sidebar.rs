@@ -46,12 +46,7 @@ fn sidebar_header(is_full_screen: bool) -> El {
         .pr(12.0)
         .window_drag();
     if !is_full_screen {
-        header = header.child(
-            el().pl(30.0)
-                .pt(14.0)
-                .pb(12.0)
-                .child(window_traffic_lights(false)),
-        );
+        header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
     } else {
         header = header.child(el().w(16.0));
     }

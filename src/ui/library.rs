@@ -55,12 +55,7 @@ fn library_header(
     let mut lead = row().items_center().gap(10.0);
     if s.sidebar_collapsed {
         if !is_full_screen {
-            lead = lead.child(
-                el().pl(30.0)
-                    .pt(14.0)
-                    .pb(12.0)
-                    .child(window_traffic_lights(false)),
-            );
+            lead = lead.child(el().pl(30.0).child(window_traffic_lights(false)));
         } else {
             lead = lead.child(el().w(18.0));
         }
