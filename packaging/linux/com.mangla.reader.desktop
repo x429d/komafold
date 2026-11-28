@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Mangla
+GenericName=Manga Reader
+GenericName[ru]=Читалка манги
+Comment=Fast, offline, GPU-rendered manga and comic reader
+Comment[ru]=Быстрая офлайн-читалка манги и комиксов
+Exec=mangla
+Icon=com.mangla.reader
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=application/x-cbz;application/x-cbr;application/vnd.comicbook+zip;application/vnd.comicbook-rar;application/pdf;
+StartupWMClass=mangla
+Keywords=manga;comic;cbz;cbr;pdf;webtoon;reader;

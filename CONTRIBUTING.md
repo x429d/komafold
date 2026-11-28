@@ -34,4 +34,4 @@ Use Conventional Commits: `fix:`, `refactor:`, `style:`, `docs:`, `ci:`, `test:`
 
 ## Reporting bugs
 
-Use the bug report template and include the macOS version, steps to reproduce, and whether the problem happens with a folder-based library. Remove personal folder names and paths from screenshots and logs.
+Use the bug report template and include the OS and version, steps to reproduce, and whether the problem happens with a folder-based library. Remove personal folder names and paths from screenshots and logs.

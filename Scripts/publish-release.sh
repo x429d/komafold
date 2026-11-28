@@ -9,7 +9,7 @@ REPOSITORY="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameW
 TARGET="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 
 shopt -s nullglob
-ASSETS=("$ASSET_DIR"/Mangla-*.zip "$ASSET_DIR"/Mangla-*.tar.gz "$ASSET_DIR"/*.sha256)
+ASSETS=("$ASSET_DIR"/Mangla-*.zip "$ASSET_DIR"/Mangla-*.tar.gz "$ASSET_DIR"/Mangla-*.flatpak "$ASSET_DIR"/*.sha256)
 shopt -u nullglob
 
 if [[ ${#ASSETS[@]} -eq 0 ]]; then
