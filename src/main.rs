@@ -19,8 +19,8 @@ use crate::ui::sidebar::sidebar_view;
 use crate::ui::theme::Theme;
 use crate::ui::welcome::{about_modal, error_modal, welcome_view};
 use rune::{
-    App, AppSpec, ColorScheme, Cx, El, Key, KeyEvent, MenuItem, PhysicalKeyCode, Titlebar, Tx, el,
-    row,
+    App, AppSpec, ColorScheme, Cx, El, HelpLook, Key, KeyEvent, MenuItem, PhysicalKeyCode,
+    Titlebar, Tx, el, row,
 };
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -133,6 +133,19 @@ fn register_menus(mut app: App<AppState>) -> App<AppState> {
 fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     cx.foreground(Theme::TEXT_PRIMARY);
     cx.focus_ring(2.0, 2.0, Theme::ACCENT.alpha(0.65));
+    cx.help_look(
+        HelpLook::system(true)
+            .fill(Theme::PANEL_STRONG)
+            .ink(Theme::TEXT_PRIMARY)
+            .ring(1.0, Theme::STROKE_STRONG)
+            .radius(6.0)
+            .padding(8.0, 4.0)
+            .font(Theme::ui_font(11.5, 500.0))
+            .max_width(Some(360.0))
+            .delay(0.22)
+            .skip_delay(0.3)
+            .fade(0.08, 0.06, 0.97),
+    );
 
     let kit = Theme::kit();
     let mut overlays = Vec::new();

@@ -1441,18 +1441,78 @@ fn e2e_reader_single_spread_pan_wheel_zoom_chapter_transition_and_modals() {
     rt.state.reading.as_mut().unwrap().chrome.is_side_visible = true;
     rt.invalidate();
     rt.frame(1.0 / 60.0);
-    let manga_help = rt
+    pump_frames(&mut rt, 4, 1.0 / 60.0);
+    let manga_el = rt
         .elements()
         .into_iter()
         .find(|e| e.key.as_deref() == Some("reader-sidebar-manga-title"))
-        .and_then(|e| e.help);
-    let chapter_help = rt
+        .expect("reader-sidebar-manga-title present");
+    let chapter_el = rt
         .elements()
         .into_iter()
         .find(|e| e.key.as_deref() == Some("reader-sidebar-chapter-title"))
-        .and_then(|e| e.help);
-    assert_eq!(manga_help.as_deref(), Some(long_title));
-    assert_eq!(chapter_help.as_deref(), Some(long_chapter));
+        .expect("reader-sidebar-chapter-title present");
+    assert_eq!(manga_el.help.as_deref(), Some(long_title));
+    assert!(
+        manga_el.text_cut,
+        "manga title must report text_cut=true, rect={:?}",
+        manga_el.rect
+    );
+    assert_eq!(chapter_el.help.as_deref(), Some(long_chapter));
+    assert!(
+        chapter_el.text_cut,
+        "chapter title must report text_cut=true, rect={:?}",
+        chapter_el.rect
+    );
+
+    let mx = manga_el.rect[0] + manga_el.rect[2] * 0.5;
+    let my = manga_el.rect[1] + manga_el.rect[3] * 0.5;
+    rt.pointer_move(mx, my);
+    rt.frame(0.0);
+    rt.frame(0.25);
+    assert_eq!(
+        rt.help_tooltip().map(|(t, _)| t.to_owned()),
+        Some(long_title.to_string()),
+        "hovering truncated manga title must show full title tooltip within 0.25s"
+    );
+
+    let cx_pt = chapter_el.rect[0] + chapter_el.rect[2] * 0.5;
+    let cy_pt = chapter_el.rect[1] + chapter_el.rect[3] * 0.5;
+    rt.pointer_move(cx_pt, cy_pt);
+    rt.frame(0.0);
+    rt.frame(0.25);
+    assert_eq!(
+        rt.help_tooltip().map(|(t, _)| t.to_owned()),
+        Some(long_chapter.to_string()),
+        "hovering truncated chapter title must show full chapter tooltip within 0.25s"
+    );
+
+    // Library card truncated title also shows full title tooltip on hover
+    rt.state.close_reader();
+    rt.state.collections[0].mangas[0].title = long_title.into();
+    let card_key = format!("card-title-{}", rt.state.collections[0].mangas[0].id);
+    rt.invalidate();
+    pump_frames(&mut rt, 4, 1.0 / 60.0);
+    let card_el = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some(card_key.as_str()))
+        .expect("library card title present");
+    assert!(
+        card_el.text_cut,
+        "library card title must report text_cut=true"
+    );
+    rt.pointer_move(
+        card_el.rect[0] + card_el.rect[2] * 0.5,
+        card_el.rect[1] + card_el.rect[3] * 0.5,
+    );
+    rt.frame(0.0);
+    rt.frame(0.25);
+    assert_eq!(
+        rt.help_tooltip().map(|(t, _)| t.to_owned()),
+        Some(long_title.to_string()),
+        "hovering truncated library card title must show full title tooltip within 0.25s"
+    );
 }
 
 #[test]

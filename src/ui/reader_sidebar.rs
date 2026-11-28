@@ -103,6 +103,7 @@ fn top_row(session: &ReadingSession) -> El {
                 .truncate()
                 .shrink()
                 .min_w(0.0)
+                .py(4.0)
                 .help_when_truncated(session.manga.title.clone()),
         )
 }
