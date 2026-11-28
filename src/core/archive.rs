@@ -214,48 +214,288 @@ impl ZipArchiveReader {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RarCliKind {
+    Bsdtar,
+    Unrar,
+    SevenZip,
+}
+
+struct RarCli {
+    path: PathBuf,
+    kind: RarCliKind,
+}
+
 pub struct RarTool;
 
 impl RarTool {
-    pub const EXECUTABLE_PATH: &'static str = "/usr/bin/bsdtar";
     const MAX_LISTING_BYTES: usize = 32 * 1024 * 1024;
     const MAX_ENTRY_BYTES: usize = 512 * 1024 * 1024;
 
+    fn cli() -> Option<&'static RarCli> {
+        static CLI: OnceLock<Option<RarCli>> = OnceLock::new();
+        CLI.get_or_init(Self::resolve_cli).as_ref()
+    }
+
+    fn resolve_cli() -> Option<RarCli> {
+        #[cfg(target_os = "macos")]
+        {
+            let sys = PathBuf::from("/usr/bin/bsdtar");
+            if sys.is_file() {
+                return Some(RarCli {
+                    path: sys,
+                    kind: RarCliKind::Bsdtar,
+                });
+            }
+        }
+
+        if let Some(p) = Self::find_in_path(&["bsdtar", "bsdtar.exe"]) {
+            return Some(RarCli {
+                path: p,
+                kind: RarCliKind::Bsdtar,
+            });
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            if let Some(sys_root) = std::env::var_os("SystemRoot") {
+                let win_tar = PathBuf::from(sys_root).join("System32").join("tar.exe");
+                if win_tar.is_file() && Self::is_bsdtar(&win_tar) {
+                    return Some(RarCli {
+                        path: win_tar,
+                        kind: RarCliKind::Bsdtar,
+                    });
+                }
+            }
+            if let Some(p) = Self::find_in_path(&["tar.exe", "tar"])
+                && Self::is_bsdtar(&p)
+            {
+                return Some(RarCli {
+                    path: p,
+                    kind: RarCliKind::Bsdtar,
+                });
+            }
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        if let Some(p) = Self::find_in_path(&["tar"])
+            && Self::is_bsdtar(&p)
+        {
+            return Some(RarCli {
+                path: p,
+                kind: RarCliKind::Bsdtar,
+            });
+        }
+
+        if let Some(p) = Self::find_in_path(&["unrar", "unrar.exe"]) {
+            return Some(RarCli {
+                path: p,
+                kind: RarCliKind::Unrar,
+            });
+        }
+
+        if let Some(p) = Self::find_in_path(&["7z", "7z.exe", "7zz", "7zz.exe"]) {
+            return Some(RarCli {
+                path: p,
+                kind: RarCliKind::SevenZip,
+            });
+        }
+
+        None
+    }
+
+    fn find_in_path(names: &[&str]) -> Option<PathBuf> {
+        let path_var = std::env::var_os("PATH")?;
+        for dir in std::env::split_paths(&path_var) {
+            for name in names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+        None
+    }
+
+    fn is_bsdtar(path: &Path) -> bool {
+        let mut cmd = Command::new(path);
+        cmd.arg("--version")
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::piped());
+        Self::configure_command(&mut cmd);
+        let Ok(out) = cmd.output() else {
+            return false;
+        };
+        let text = String::from_utf8_lossy(&out.stdout);
+        text.contains("bsdtar") || text.contains("libarchive")
+    }
+
+    fn configure_command(cmd: &mut Command) {
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = cmd;
+    }
+
     pub fn is_available() -> bool {
-        Path::new(Self::EXECUTABLE_PATH).is_file()
+        Self::cli().is_some()
     }
 
     pub fn list(archive_path: &Path) -> Result<Vec<String>, ArchiveError> {
-        let out = Self::run(
-            archive_path,
-            &["-tf", &archive_path.to_string_lossy()],
-            true,
-            Self::MAX_LISTING_BYTES,
-        )?;
-        let text = String::from_utf8(out)
-            .map_err(|_| ArchiveError::Unreadable(archive_path.to_path_buf()))?;
-        Ok(text
-            .lines()
-            .map(|l| l.trim_end_matches('\r').to_owned())
-            .filter(|l| !l.is_empty())
-            .collect())
+        let cli = Self::cli().ok_or(ArchiveError::ToolUnavailable)?;
+        let path_str = archive_path.to_string_lossy();
+        match cli.kind {
+            RarCliKind::Bsdtar => {
+                let out = Self::run(
+                    cli,
+                    archive_path,
+                    &["-tf", &path_str],
+                    true,
+                    Self::MAX_LISTING_BYTES,
+                )?;
+                let text = String::from_utf8(out)
+                    .map_err(|_| ArchiveError::Unreadable(archive_path.to_path_buf()))?;
+                Ok(text
+                    .lines()
+                    .map(|l| l.trim_end_matches('\r').to_owned())
+                    .filter(|l| !l.is_empty())
+                    .collect())
+            }
+            RarCliKind::Unrar => {
+                let out = Self::run(
+                    cli,
+                    archive_path,
+                    &["lb", "--", &path_str],
+                    true,
+                    Self::MAX_LISTING_BYTES,
+                )?;
+                let text = String::from_utf8_lossy(&out);
+                Ok(text
+                    .lines()
+                    .map(|l| l.trim_end_matches('\r').to_owned())
+                    .filter(|l| !l.is_empty())
+                    .collect())
+            }
+            RarCliKind::SevenZip => {
+                let out = Self::run(
+                    cli,
+                    archive_path,
+                    &["l", "-slt", "--", &path_str],
+                    true,
+                    Self::MAX_LISTING_BYTES,
+                )?;
+                let text = String::from_utf8_lossy(&out);
+                let mut entries = Vec::new();
+                let mut in_entries = false;
+                let mut current_path: Option<String> = None;
+                let mut is_dir = false;
+                for raw in text.lines() {
+                    let line = raw.trim_end_matches('\r');
+                    if line == "----------" {
+                        in_entries = true;
+                        continue;
+                    }
+                    if !in_entries {
+                        continue;
+                    }
+                    if line.is_empty() {
+                        if let Some(p) = current_path.take()
+                            && !is_dir
+                            && !p.is_empty()
+                        {
+                            entries.push(p);
+                        }
+                        is_dir = false;
+                    } else if let Some(p) = line.strip_prefix("Path = ") {
+                        current_path = Some(p.to_owned());
+                    } else if let Some(attrs) = line.strip_prefix("Attributes = ") {
+                        is_dir = attrs.starts_with('D');
+                    } else if line == "Folder = +" {
+                        is_dir = true;
+                    }
+                }
+                if let Some(p) = current_path.take()
+                    && !is_dir
+                    && !p.is_empty()
+                {
+                    entries.push(p);
+                }
+                Ok(entries)
+            }
+        }
     }
 
     pub fn data(archive_path: &Path, entry: &str) -> Result<Vec<u8>, ArchiveError> {
-        let escaped = Self::escaped_pattern(entry);
+        let cli = Self::cli().ok_or(ArchiveError::ToolUnavailable)?;
         let path_str = archive_path.to_string_lossy();
-        Self::run(
-            archive_path,
-            &["-xOf", &path_str, "--", &escaped],
-            true,
-            Self::MAX_ENTRY_BYTES,
-        )
+        match cli.kind {
+            RarCliKind::Bsdtar => {
+                let escaped = Self::escaped_pattern(entry);
+                Self::run(
+                    cli,
+                    archive_path,
+                    &["-xOf", &path_str, "--", &escaped],
+                    true,
+                    Self::MAX_ENTRY_BYTES,
+                )
+            }
+            RarCliKind::Unrar => Self::run(
+                cli,
+                archive_path,
+                &["p", "-inul", "--", &path_str, entry],
+                true,
+                Self::MAX_ENTRY_BYTES,
+            ),
+            RarCliKind::SevenZip => Self::run(
+                cli,
+                archive_path,
+                &["e", "-so", "--", &path_str, entry],
+                true,
+                Self::MAX_ENTRY_BYTES,
+            ),
+        }
     }
 
     pub fn extract_all(archive_path: &Path, dest: &Path) -> Result<(), ArchiveError> {
+        let cli = Self::cli().ok_or(ArchiveError::ToolUnavailable)?;
         let path_str = archive_path.to_string_lossy();
         let dest_str = dest.to_string_lossy();
-        Self::run(archive_path, &["-xf", &path_str, "-C", &dest_str], false, 0)?;
+        match cli.kind {
+            RarCliKind::Bsdtar => {
+                Self::run(
+                    cli,
+                    archive_path,
+                    &["-xf", &path_str, "-C", &dest_str],
+                    false,
+                    0,
+                )?;
+            }
+            RarCliKind::Unrar => {
+                let dest_dir = format!("{}{}", dest_str, std::path::MAIN_SEPARATOR);
+                Self::run(
+                    cli,
+                    archive_path,
+                    &["x", "-y", "-idq", "--", &path_str, &dest_dir],
+                    false,
+                    0,
+                )?;
+            }
+            RarCliKind::SevenZip => {
+                let out_flag = format!("-o{dest_str}");
+                Self::run(
+                    cli,
+                    archive_path,
+                    &["x", "-y", &out_flag, "--", &path_str],
+                    false,
+                    0,
+                )?;
+            }
+        }
         Ok(())
     }
 
@@ -271,16 +511,13 @@ impl RarTool {
     }
 
     fn run(
+        cli: &RarCli,
         archive_path: &Path,
         args: &[&str],
         collect_output: bool,
         output_limit: usize,
     ) -> Result<Vec<u8>, ArchiveError> {
-        if !Self::is_available() {
-            return Err(ArchiveError::ToolUnavailable);
-        }
-
-        let mut cmd = Command::new(Self::EXECUTABLE_PATH);
+        let mut cmd = Command::new(&cli.path);
         cmd.args(args)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
@@ -289,6 +526,7 @@ impl RarTool {
             } else {
                 Stdio::null()
             });
+        Self::configure_command(&mut cmd);
 
         let mut child = cmd.spawn().map_err(|_| ArchiveError::ToolUnavailable)?;
         let mut output = Vec::new();
@@ -570,8 +808,36 @@ impl ArchiveStore {
     }
 
     fn cache_root() -> Option<PathBuf> {
-        let home = std::env::var_os("HOME")?;
-        Some(PathBuf::from(home).join("Library/Caches/Mangla/Archives"))
+        #[cfg(target_os = "macos")]
+        {
+            let home = std::env::var_os("HOME")?;
+            Some(PathBuf::from(home).join("Library/Caches/Mangla/Archives"))
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let base = std::env::var_os("LOCALAPPDATA")
+                .map(|p| PathBuf::from(p).join("Mangla").join("Cache"))
+                .or_else(|| {
+                    std::env::var_os("USERPROFILE").map(|h| {
+                        PathBuf::from(h)
+                            .join("AppData")
+                            .join("Local")
+                            .join("Mangla")
+                            .join("Cache")
+                    })
+                })
+                .unwrap_or_else(|| std::env::temp_dir().join("Mangla"));
+            Some(base.join("Archives"))
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let base = std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .filter(|p| !p.as_os_str().is_empty())
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                .unwrap_or_else(std::env::temp_dir);
+            Some(base.join("mangla").join("archives"))
+        }
     }
 
     fn is_prepared_key(key: &str) -> bool {

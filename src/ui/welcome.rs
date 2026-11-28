@@ -11,15 +11,23 @@ const FORMAT_BADGES: &[&str] = &[
 
 pub fn welcome_view(s: &AppState, cx: &Cx<AppState>, overlay_layer: &mut Vec<El>) -> El {
     let is_full_screen = cx.is_full_screen();
+    let insets = cx.chrome_insets();
+    let header_h = if cfg!(target_os = "macos") {
+        52.0
+    } else {
+        insets.height.max(44.0)
+    };
     let mut header = row()
         .key("welcome-header")
         .w_full()
-        .h(52.0)
+        .h(header_h)
         .items_center()
-        .pr(20.0)
+        .pr(20.0 + insets.trailing)
         .window_drag();
-    if !is_full_screen {
+    if cfg!(target_os = "macos") && !is_full_screen {
         header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
+    } else if insets.leading > 0.0 {
+        header = header.child(el().w(insets.leading));
     }
     header = header.child(spacer());
 

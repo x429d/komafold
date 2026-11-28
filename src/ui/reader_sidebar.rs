@@ -13,14 +13,22 @@ pub const SIDEBAR_WIDTH: f32 = 250.0;
 
 pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
     let is_full_screen = cx.is_full_screen();
+    let insets = cx.chrome_insets();
+    let header_h = if cfg!(target_os = "macos") {
+        if is_full_screen { 16.0 } else { 52.0 }
+    } else if insets.leading > 0.0 && !is_full_screen {
+        insets.height.max(44.0)
+    } else {
+        16.0
+    };
 
     let mut header = row()
         .key("reader-sidebar-header")
         .w_full()
-        .h(if is_full_screen { 16.0 } else { 52.0 })
+        .h(header_h)
         .items_center()
         .window_drag();
-    if !is_full_screen {
+    if cfg!(target_os = "macos") && !is_full_screen {
         header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
     }
 

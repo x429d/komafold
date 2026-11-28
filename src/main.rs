@@ -44,8 +44,13 @@ fn main() {
         ("chapters", scene_chapters),
     ];
 
+    #[cfg(target_os = "macos")]
+    let titlebar = Titlebar::new(36.0).controls(false);
+    #[cfg(not(target_os = "macos"))]
+    let titlebar = Titlebar::new(36.0);
+
     let mut app = App::new(spec)
-        .titlebar(Titlebar::new(36.0).controls(false))
+        .titlebar(titlebar)
         .color_scheme(ColorScheme::Dark)
         .standard_menus()
         .on_open_files(|s: &mut AppState, paths, _tx| s.add_collections(paths))
@@ -211,12 +216,30 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     }
 
-    if ev.is_command('o') && !ev.mods.shift && !ev.mods.alt {
+    if ev.is_command('o')
+        && (!cfg!(target_os = "macos") || !ev.mods.ctrl)
+        && !ev.mods.shift
+        && !ev.mods.alt
+    {
         s.prompt_add_collection(tx);
         return true;
     }
 
-    if ev.is_command('\\') && !ev.mods.ctrl && !ev.mods.shift && !ev.mods.alt {
+    if ev.is_command('r')
+        && (!cfg!(target_os = "macos") || !ev.mods.ctrl)
+        && !ev.mods.alt
+        && s.reading.is_none()
+        && !s.collections.is_empty()
+    {
+        s.refresh();
+        return true;
+    }
+
+    if ev.is_command('\\')
+        && (!cfg!(target_os = "macos") || !ev.mods.ctrl)
+        && !ev.mods.shift
+        && !ev.mods.alt
+    {
         if let Some(r) = &mut s.reading {
             r.chrome.toggle_side(tx);
         } else if !s.collections.is_empty() {
@@ -225,7 +248,11 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
         return true;
     }
 
-    if ev.is_command('f') && !ev.mods.ctrl && !ev.mods.shift && !ev.mods.alt && s.reading.is_none()
+    if ev.is_command('f')
+        && (!cfg!(target_os = "macos") || !ev.mods.ctrl)
+        && !ev.mods.shift
+        && !ev.mods.alt
+        && s.reading.is_none()
     {
         if !s.collections.is_empty() {
             s.focus_library_search(tx);

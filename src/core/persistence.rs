@@ -196,17 +196,33 @@ pub struct StatePersistence;
 
 impl StatePersistence {
     pub fn directory() -> PathBuf {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."));
         #[cfg(target_os = "macos")]
         {
+            let home = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
             home.join("Library/Application Support/Mangla")
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         {
+            std::env::var_os("LOCALAPPDATA")
+                .or_else(|| std::env::var_os("APPDATA"))
+                .map(PathBuf::from)
+                .or_else(|| {
+                    std::env::var_os("USERPROFILE")
+                        .map(|h| PathBuf::from(h).join("AppData").join("Local"))
+                })
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("Mangla")
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            let home = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("."));
             std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
+                .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or_else(|| home.join(".config"))
                 .join("mangla")
         }

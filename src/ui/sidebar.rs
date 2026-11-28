@@ -10,7 +10,8 @@ use rune_kit::{Kit, Menu, MenuItem};
 
 pub fn sidebar_view(s: &AppState, cx: &Cx<AppState>, kit: &Kit, overlays: &mut Vec<El>) -> El {
     let is_full_screen = cx.is_full_screen();
-    let header = sidebar_header(is_full_screen);
+    let insets = cx.chrome_insets();
+    let header = sidebar_header(is_full_screen, insets.leading);
     let search = search_box(s);
     let filters = filter_section(s);
     let collections = collections_section(s, kit, overlays);
@@ -37,7 +38,7 @@ pub fn sidebar_view(s: &AppState, cx: &Cx<AppState>, kit: &Kit, overlays: &mut V
         .child(footer)
 }
 
-fn sidebar_header(is_full_screen: bool) -> El {
+fn sidebar_header(is_full_screen: bool, leading_inset: f32) -> El {
     let mut header = row()
         .key("sidebar-header")
         .w_full()
@@ -45,15 +46,19 @@ fn sidebar_header(is_full_screen: bool) -> El {
         .items_center()
         .pr(12.0)
         .window_drag();
-    if !is_full_screen {
-        header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
+    if cfg!(target_os = "macos") {
+        if !is_full_screen {
+            header = header.child(el().pl(30.0).child(window_traffic_lights(false)));
+        } else {
+            header = header.child(el().w(16.0));
+        }
+        header = header.child(el().pl(12.0).child(wordmark()));
+    } else if leading_inset > 0.0 {
+        header = header.child(el().pl(leading_inset + 8.0).child(wordmark()));
     } else {
-        header = header.child(el().w(16.0));
+        header = header.child(el().pl(16.0).child(wordmark()));
     }
-    header
-        .child(el().pl(12.0).child(wordmark()))
-        .child(spacer())
-        .child(sidebar_toggle_button(false))
+    header.child(spacer()).child(sidebar_toggle_button(false))
 }
 
 fn search_box(s: &AppState) -> El {
@@ -96,9 +101,13 @@ fn search_box(s: &AppState) -> El {
             .radius(4.0)
             .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
             .child(
-                text("⌘F")
-                    .font(Theme::mono_font(9.5, 500.0))
-                    .color(Theme::TEXT_TERTIARY),
+                text(if cfg!(target_os = "macos") {
+                    "⌘F"
+                } else {
+                    "Ctrl+F"
+                })
+                .font(Theme::mono_font(9.5, 500.0))
+                .color(Theme::TEXT_TERTIARY),
             )
     };
 

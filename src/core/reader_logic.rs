@@ -394,15 +394,15 @@ impl ReaderShortcuts {
             return None;
         }
 
-        // Ctrl+Cmd+F -> FullScreen
-        if m.cmd && m.ctrl {
+        // macOS: Ctrl+Cmd+F -> FullScreen. Elsewhere Ctrl *is* the primary `cmd` modifier.
+        if cfg!(target_os = "macos") && m.cmd && m.ctrl {
             if matches!(physical, Some(PhysicalKeyCode::KeyF)) || key_base == Some('f') {
                 return Some(ReaderKeyCommand::ToggleFullScreen);
             }
             return None;
         }
 
-        if m.ctrl {
+        if cfg!(target_os = "macos") && m.ctrl {
             return None;
         }
 
@@ -502,7 +502,9 @@ impl ReaderShortcuts {
                 PhysicalKeyCode::KeyO => {
                     return Some(ReaderKeyCommand::Fit(FitMode::Original));
                 }
-                PhysicalKeyCode::KeyF => return Some(ReaderKeyCommand::ToggleFullScreen),
+                PhysicalKeyCode::KeyF | PhysicalKeyCode::F11 => {
+                    return Some(ReaderKeyCommand::ToggleFullScreen);
+                }
                 PhysicalKeyCode::KeyG => return Some(ReaderKeyCommand::PageEntry),
                 PhysicalKeyCode::Digit0 => return Some(ReaderKeyCommand::ResetZoom),
                 PhysicalKeyCode::Minus | PhysicalKeyCode::NumpadSubtract => {

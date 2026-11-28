@@ -734,6 +734,7 @@ pub fn secondary_button(
 
 /// Mangla's custom traffic light window controls, aligned with the SwiftUI
 /// `WindowTrafficLights` component at (30, 26) in the sidebar & welcome view.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn window_traffic_lights(is_full_screen: bool) -> El {
     let close_color = Theme::rgb(1.00, 0.37, 0.34);
     let minimize_color = Theme::rgb(1.00, 0.74, 0.18);
@@ -785,6 +786,7 @@ pub fn window_traffic_lights(is_full_screen: bool) -> El {
         .child(zoom_btn)
 }
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn traffic_light_button(
     key: &'static str,
     color: Color,

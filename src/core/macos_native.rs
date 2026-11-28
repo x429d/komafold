@@ -693,7 +693,7 @@ pub fn preferred_languages() -> Option<Vec<String>> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        None
+        non_mac::preferred_languages()
     }
 }
 
@@ -780,8 +780,7 @@ pub fn pdf_page_count(path: &Path) -> usize {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = path;
-        0
+        non_mac::pdf_page_count(path)
     }
 }
 
@@ -792,8 +791,7 @@ pub fn pdf_page_size(path: &Path, page_index: usize) -> Option<[f32; 2]> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (path, page_index);
-        None
+        non_mac::pdf_page_size(path, page_index)
     }
 }
 
@@ -815,8 +813,14 @@ pub fn pdf_page_image(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (path, page_index, quality);
-        None
+        match quality {
+            crate::models::PageRenderQuality::Standard => {
+                non_mac::pdf_render(path, page_index, 2200.0, 2.0, 4.0)
+            }
+            crate::models::PageRenderQuality::High => {
+                non_mac::pdf_render(path, page_index, 4400.0, 4.0, 6.0)
+            }
+        }
     }
 }
 
@@ -831,7 +835,103 @@ pub fn pdf_page_thumbnail(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (path, page_index, max_pixel);
-        None
+        non_mac::pdf_render(path, page_index, max_pixel.max(64) as f64, 0.1, 4.0)
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod non_mac {
+    use hayro::hayro_interpret::InterpreterSettings;
+    use hayro::hayro_syntax::Pdf;
+    use hayro::vello_cpu::color::palette::css::WHITE;
+    use hayro::vello_cpu::peniko::ImageAlphaType;
+    use hayro::{PixmapSettings, RenderCache, RenderSettings};
+    use std::path::Path;
+    use std::sync::Arc;
+
+    pub fn preferred_languages() -> Option<Vec<String>> {
+        let mut langs = Vec::new();
+        #[cfg(target_os = "windows")]
+        {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+            }
+            let mut buf = [0u16; 85];
+            let len = unsafe { GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32) };
+            if len > 1 {
+                let s = String::from_utf16_lossy(&buf[..(len as usize - 1)]);
+                if !s.is_empty() {
+                    langs.push(s);
+                }
+            }
+        }
+        for key in ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"] {
+            if let Ok(val) = std::env::var(key) {
+                for part in val.split(':') {
+                    let clean = part.split('.').next().unwrap_or(part).trim();
+                    if !clean.is_empty() && clean != "C" && clean != "POSIX" {
+                        langs.push(clean.to_owned());
+                    }
+                }
+            }
+        }
+        if langs.is_empty() { None } else { Some(langs) }
+    }
+
+    fn load_pdf(path: &Path) -> Option<Pdf> {
+        let bytes = std::fs::read(path).ok()?;
+        Pdf::new(Arc::new(bytes)).ok()
+    }
+
+    pub fn pdf_page_count(path: &Path) -> usize {
+        load_pdf(path).map_or(0, |pdf| pdf.pages().len())
+    }
+
+    pub fn pdf_page_size(path: &Path, page_index: usize) -> Option<[f32; 2]> {
+        let pdf = load_pdf(path)?;
+        let page = pdf.pages().get(page_index)?;
+        let (w, h) = page.render_dimensions();
+        Some([w.max(1.0), h.max(1.0)])
+    }
+
+    pub fn pdf_render(
+        path: &Path,
+        page_index: usize,
+        target_max_pixel: f64,
+        min_scale: f64,
+        max_scale: f64,
+    ) -> Option<(u32, u32, Vec<u8>)> {
+        let pdf = load_pdf(path)?;
+        let page = pdf.pages().get(page_index)?;
+        let (pw, ph) = page.render_dimensions();
+        let max_side = f64::from(pw.max(ph)).max(1.0);
+        let mut scale = (target_max_pixel / max_side).clamp(min_scale, max_scale);
+        let max_safe_scale = f64::from(u16::MAX - 1) / max_side;
+        if scale > max_safe_scale {
+            scale = max_safe_scale;
+        }
+        let min_safe_scale = 1.0 / f64::from(pw.min(ph)).max(1.0);
+        if scale < min_safe_scale {
+            scale = min_safe_scale;
+        }
+        let cache = RenderCache::new();
+        let pixmap = hayro::render(
+            page,
+            &cache,
+            &InterpreterSettings::default(),
+            &RenderSettings::default(),
+            &PixmapSettings {
+                x_scale: scale as f32,
+                y_scale: scale as f32,
+                bg_color: WHITE,
+            },
+        );
+        let w = pixmap.width() as u32;
+        let h = pixmap.height() as u32;
+        if w == 0 || h == 0 {
+            return None;
+        }
+        Some((w, h, pixmap.take_rgba8(ImageAlphaType::Alpha)))
     }
 }

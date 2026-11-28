@@ -697,6 +697,37 @@ fn reader_shortcuts_and_prefetcher_release_memory() {
         ),
         Some(ReaderKeyCommand::ToggleHelp)
     );
+    assert_eq!(
+        ReaderShortcuts::command(
+            &ev(Key::Function(11), Mods::default()),
+            Some(PhysicalKeyCode::F11),
+            None,
+            LayoutMode::Single,
+        ),
+        Some(ReaderKeyCommand::ToggleFullScreen)
+    );
+    #[cfg(not(target_os = "macos"))]
+    assert_eq!(
+        ReaderShortcuts::command(
+            &ev(
+                Key::Command('0'),
+                Mods {
+                    cmd: true,
+                    ctrl: true,
+                    ..Mods::default()
+                }
+            ),
+            Some(PhysicalKeyCode::Digit0),
+            None,
+            LayoutMode::Single,
+        ),
+        Some(ReaderKeyCommand::ResetZoom)
+    );
+    assert!(
+        !crate::core::persistence::StatePersistence::directory()
+            .as_os_str()
+            .is_empty()
+    );
     assert!(!ReaderKeyCommand::PageLeft.allows_key_repeat());
     assert!(ReaderKeyCommand::ZoomIn.allows_key_repeat());
 

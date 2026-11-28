@@ -29,6 +29,9 @@ accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "6974465c
 accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
 accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "6974465c740c1615b372724da4be48998b1a2ce0" }
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+hayro = "0.9"
+
 [profile.release]
 codegen-units = 16
 incremental = true

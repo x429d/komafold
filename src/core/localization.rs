@@ -50,7 +50,6 @@ impl AppLanguage {
         {
             return lang;
         }
-        #[cfg(target_os = "macos")]
         if let Some(langs) = crate::core::macos_native::preferred_languages() {
             return Self::resolve(&langs);
         }
@@ -622,7 +621,15 @@ impl LocKey {
             Self::ErrorTitle => "Error",
             Self::Refresh => "Refresh",
             Self::CheckAgain => "Check Again",
-            Self::RevealInFinder => "Show in Finder",
+            Self::RevealInFinder => {
+                if cfg!(target_os = "macos") {
+                    "Show in Finder"
+                } else if cfg!(target_os = "windows") {
+                    "Show in Explorer"
+                } else {
+                    "Show in File Manager"
+                }
+            }
             Self::RemoveFromApp => "Remove from App",
             Self::AddCollection => "Add Collection",
             Self::RefreshCollection => "Refresh Collection",
@@ -665,12 +672,26 @@ impl LocKey {
             Self::MenuWindowZoom => "Zoom",
             Self::MenuHelp => "Help",
             Self::MenuReaderControls => "Reader Controls",
-            Self::WelcomeTagline => "A quiet, fast manga reader for macOS",
+            Self::WelcomeTagline => {
+                if cfg!(target_os = "macos") {
+                    "A quiet, fast manga reader for macOS"
+                } else if cfg!(target_os = "windows") {
+                    "A quiet, fast manga reader for Windows"
+                } else {
+                    "A quiet, fast manga reader for Linux"
+                }
+            }
             Self::WelcomeDescription => {
                 "Add one or more collection folders — the app will keep them open at the same time."
             }
             Self::WelcomeHowItWorks => "How It Works",
-            Self::WelcomeFooter => "Native Rune · Metal GPU",
+            Self::WelcomeFooter => {
+                if cfg!(target_os = "macos") {
+                    "Native Rune · Metal GPU"
+                } else {
+                    "Native Rune · GPU"
+                }
+            }
             Self::StructureCollection => "Collection",
             Self::StructureAnyFolder => "any folder",
             Self::StructureManga => "Manga",
@@ -680,8 +701,20 @@ impl LocKey {
             Self::CollectionsHeader => "COLLECTIONS",
             Self::CollectionHeader => "COLLECTION",
             Self::SearchPlaceholder => "Search collection",
-            Self::AddCollectionHelp => "Add Collection (⌘O)",
-            Self::RefreshCollectionHelp => "Refresh Collection (⌘R)",
+            Self::AddCollectionHelp => {
+                if cfg!(target_os = "macos") {
+                    "Add Collection (⌘O)"
+                } else {
+                    "Add Collection (Ctrl+O)"
+                }
+            }
+            Self::RefreshCollectionHelp => {
+                if cfg!(target_os = "macos") {
+                    "Refresh Collection (⌘R)"
+                } else {
+                    "Refresh Collection (Ctrl+R)"
+                }
+            }
             Self::CollectionActions => "Collection Actions",
             Self::ScanningCollection => "Scanning collection…",
             Self::SelectCollection => "Select a Collection",
@@ -742,12 +775,42 @@ impl LocKey {
             Self::Page => "Page",
             Self::ChapterPickerHelp => "Choose Chapter (L)",
             Self::FitModeHelp => "Fit mode (H / W / O)",
-            Self::ZoomInHelp => "Zoom In (⌘+)",
-            Self::ZoomOutHelp => "Zoom Out (⌘−)",
-            Self::ResetZoomHelp => "Reset Zoom (0 or ⌘0)",
+            Self::ZoomInHelp => {
+                if cfg!(target_os = "macos") {
+                    "Zoom In (⌘+)"
+                } else {
+                    "Zoom In (Ctrl++)"
+                }
+            }
+            Self::ZoomOutHelp => {
+                if cfg!(target_os = "macos") {
+                    "Zoom Out (⌘−)"
+                } else {
+                    "Zoom Out (Ctrl+-)"
+                }
+            }
+            Self::ResetZoomHelp => {
+                if cfg!(target_os = "macos") {
+                    "Reset Zoom (0 or ⌘0)"
+                } else {
+                    "Reset Zoom (0 or Ctrl+0)"
+                }
+            }
             Self::GoToPageHelp => "Go to Page (G)",
-            Self::PreviousChapterHelp => "Previous Chapter (⌘← or [)",
-            Self::NextChapterHelp => "Next Chapter (⌘→ or ])",
+            Self::PreviousChapterHelp => {
+                if cfg!(target_os = "macos") {
+                    "Previous Chapter (⌘← or [)"
+                } else {
+                    "Previous Chapter (Ctrl+← or [)"
+                }
+            }
+            Self::NextChapterHelp => {
+                if cfg!(target_os = "macos") {
+                    "Next Chapter (⌘→ or ])"
+                } else {
+                    "Next Chapter (Ctrl+→ or ])"
+                }
+            }
             Self::PreviousPageLeftHelp => "Previous Page (←)",
             Self::NextPageLeftHelp => "Next Page (←)",
             Self::PreviousPageRightHelp => "Previous Page (→)",
@@ -766,8 +829,20 @@ impl LocKey {
             Self::ToastNextUp => "Next: {}",
             Self::ToastInvalidPage => "Enter a page from 1 to {}",
             Self::ExitFullScreenHelp => "Exit Full Screen (F)",
-            Self::ShowSidebarHelp => "Show Sidebar (⌘\\)",
-            Self::HideSidebarHelp => "Hide Sidebar (⌘\\)",
+            Self::ShowSidebarHelp => {
+                if cfg!(target_os = "macos") {
+                    "Show Sidebar (⌘\\)"
+                } else {
+                    "Show Sidebar (Ctrl+\\)"
+                }
+            }
+            Self::HideSidebarHelp => {
+                if cfg!(target_os = "macos") {
+                    "Hide Sidebar (⌘\\)"
+                } else {
+                    "Hide Sidebar (Ctrl+\\)"
+                }
+            }
             Self::HelpTitle => "Controls",
             Self::HelpSubtitle => "cheat sheet",
             Self::HelpClose => "Close (Esc)",
@@ -798,7 +873,13 @@ impl LocKey {
             Self::HelpSmartZoom => "2.5× and back",
             Self::HelpWheel => "Wheel",
             Self::HelpWheelAction => "Page if everything fits; otherwise scroll",
-            Self::HelpCommandWheel => "⌘ + wheel",
+            Self::HelpCommandWheel => {
+                if cfg!(target_os = "macos") {
+                    "⌘ + wheel"
+                } else {
+                    "Ctrl + wheel"
+                }
+            }
             Self::HelpZoomToCursor => "Zoom to cursor",
             Self::HelpDrag => "Dragging",
             Self::HelpDragAction => "Pan when zoomed or on a long page",
@@ -859,7 +940,15 @@ impl LocKey {
             Self::ErrorTitle => "Ошибка",
             Self::Refresh => "Обновить",
             Self::CheckAgain => "Проверить снова",
-            Self::RevealInFinder => "Показать в Finder",
+            Self::RevealInFinder => {
+                if cfg!(target_os = "macos") {
+                    "Показать в Finder"
+                } else if cfg!(target_os = "windows") {
+                    "Показать в Проводнике"
+                } else {
+                    "Показать в файловом менеджере"
+                }
+            }
             Self::RemoveFromApp => "Убрать из приложения",
             Self::AddCollection => "Добавить коллекцию",
             Self::RefreshCollection => "Обновить коллекцию",
@@ -902,12 +991,26 @@ impl LocKey {
             Self::MenuWindowZoom => "Масштаб",
             Self::MenuHelp => "Справка",
             Self::MenuReaderControls => "Управление читалкой",
-            Self::WelcomeTagline => "Тихая, быстрая читалка манги для macOS",
+            Self::WelcomeTagline => {
+                if cfg!(target_os = "macos") {
+                    "Тихая, быстрая читалка манги для macOS"
+                } else if cfg!(target_os = "windows") {
+                    "Тихая, быстрая читалка манги для Windows"
+                } else {
+                    "Тихая, быстрая читалка манги для Linux"
+                }
+            }
             Self::WelcomeDescription => {
                 "Добавьте одну или несколько папок-коллекций — приложение будет держать их открытыми одновременно."
             }
             Self::WelcomeHowItWorks => "Как это работает",
-            Self::WelcomeFooter => "Нативный Rune · Metal GPU",
+            Self::WelcomeFooter => {
+                if cfg!(target_os = "macos") {
+                    "Нативный Rune · Metal GPU"
+                } else {
+                    "Нативный Rune · GPU"
+                }
+            }
             Self::StructureCollection => "Коллекция",
             Self::StructureAnyFolder => "любая папка",
             Self::StructureManga => "Манга",
@@ -917,8 +1020,20 @@ impl LocKey {
             Self::CollectionsHeader => "КОЛЛЕКЦИИ",
             Self::CollectionHeader => "КОЛЛЕКЦИЯ",
             Self::SearchPlaceholder => "Поиск в коллекции",
-            Self::AddCollectionHelp => "Добавить коллекцию (⌘O)",
-            Self::RefreshCollectionHelp => "Обновить коллекцию (⌘R)",
+            Self::AddCollectionHelp => {
+                if cfg!(target_os = "macos") {
+                    "Добавить коллекцию (⌘O)"
+                } else {
+                    "Добавить коллекцию (Ctrl+O)"
+                }
+            }
+            Self::RefreshCollectionHelp => {
+                if cfg!(target_os = "macos") {
+                    "Обновить коллекцию (⌘R)"
+                } else {
+                    "Обновить коллекцию (Ctrl+R)"
+                }
+            }
             Self::CollectionActions => "Действия с коллекцией",
             Self::ScanningCollection => "Сканирую коллекцию…",
             Self::SelectCollection => "Выберите коллекцию",
@@ -981,12 +1096,42 @@ impl LocKey {
             Self::Page => "Страница",
             Self::ChapterPickerHelp => "Выбрать главу (L)",
             Self::FitModeHelp => "Режим вписывания (H / W / O)",
-            Self::ZoomInHelp => "Увеличить (⌘+)",
-            Self::ZoomOutHelp => "Уменьшить (⌘−)",
-            Self::ResetZoomHelp => "Сбросить масштаб (0 или ⌘0)",
+            Self::ZoomInHelp => {
+                if cfg!(target_os = "macos") {
+                    "Увеличить (⌘+)"
+                } else {
+                    "Увеличить (Ctrl++)"
+                }
+            }
+            Self::ZoomOutHelp => {
+                if cfg!(target_os = "macos") {
+                    "Уменьшить (⌘−)"
+                } else {
+                    "Уменьшить (Ctrl+-)"
+                }
+            }
+            Self::ResetZoomHelp => {
+                if cfg!(target_os = "macos") {
+                    "Сбросить масштаб (0 или ⌘0)"
+                } else {
+                    "Сбросить масштаб (0 или Ctrl+0)"
+                }
+            }
             Self::GoToPageHelp => "Перейти к странице (G)",
-            Self::PreviousChapterHelp => "Предыдущая глава (⌘← или [)",
-            Self::NextChapterHelp => "Следующая глава (⌘→ или ])",
+            Self::PreviousChapterHelp => {
+                if cfg!(target_os = "macos") {
+                    "Предыдущая глава (⌘← или [)"
+                } else {
+                    "Предыдущая глава (Ctrl+← или [)"
+                }
+            }
+            Self::NextChapterHelp => {
+                if cfg!(target_os = "macos") {
+                    "Следующая глава (⌘→ или ])"
+                } else {
+                    "Следующая глава (Ctrl+→ или ])"
+                }
+            }
             Self::PreviousPageLeftHelp => "Предыдущая страница (←)",
             Self::NextPageLeftHelp => "Следующая страница (←)",
             Self::PreviousPageRightHelp => "Предыдущая страница (→)",
@@ -1005,8 +1150,20 @@ impl LocKey {
             Self::ToastNextUp => "Дальше: {}",
             Self::ToastInvalidPage => "Введите страницу от 1 до {}",
             Self::ExitFullScreenHelp => "Выйти из полного экрана (F)",
-            Self::ShowSidebarHelp => "Показать панель (⌘\\)",
-            Self::HideSidebarHelp => "Скрыть панель (⌘\\)",
+            Self::ShowSidebarHelp => {
+                if cfg!(target_os = "macos") {
+                    "Показать панель (⌘\\)"
+                } else {
+                    "Показать панель (Ctrl+\\)"
+                }
+            }
+            Self::HideSidebarHelp => {
+                if cfg!(target_os = "macos") {
+                    "Скрыть панель (⌘\\)"
+                } else {
+                    "Скрыть панель (Ctrl+\\)"
+                }
+            }
             Self::HelpTitle => "Управление",
             Self::HelpSubtitle => "шпаргалка",
             Self::HelpClose => "Закрыть (Esc)",
@@ -1037,7 +1194,13 @@ impl LocKey {
             Self::HelpSmartZoom => "2.5× и обратно",
             Self::HelpWheel => "Колесо",
             Self::HelpWheelAction => "Страница, если всё помещается; иначе прокрутка",
-            Self::HelpCommandWheel => "⌘ + колесо",
+            Self::HelpCommandWheel => {
+                if cfg!(target_os = "macos") {
+                    "⌘ + колесо"
+                } else {
+                    "Ctrl + колесо"
+                }
+            }
             Self::HelpZoomToCursor => "Зум к курсору",
             Self::HelpDrag => "Перетаскивание",
             Self::HelpDragAction => "Панорама при зуме и длинной странице",

@@ -50,12 +50,21 @@ fn library_header(
     overlays: &mut Vec<El>,
 ) -> El {
     let is_full_screen = cx.is_full_screen();
-    let top_pad = if s.sidebar_collapsed { 18.0 } else { 14.0 };
+    let insets = cx.chrome_insets();
+    let top_pad = if s.sidebar_collapsed && cfg!(target_os = "macos") {
+        18.0
+    } else if !cfg!(target_os = "macos") && insets.height > 0.0 {
+        14.0_f32.max(insets.height * 0.45)
+    } else {
+        14.0
+    };
 
     let mut lead = row().items_center().gap(10.0);
     if s.sidebar_collapsed {
-        if !is_full_screen {
+        if cfg!(target_os = "macos") && !is_full_screen {
             lead = lead.child(el().pl(30.0).child(window_traffic_lights(false)));
+        } else if !cfg!(target_os = "macos") && insets.leading > 0.0 {
+            lead = lead.child(el().w(insets.leading + 8.0));
         } else {
             lead = lead.child(el().w(18.0));
         }
@@ -104,7 +113,7 @@ fn library_header(
         .w_full()
         .pt(top_pad)
         .pb(14.0)
-        .pr(30.0)
+        .pr(30.0 + insets.trailing)
         .items_center()
         .gap(14.0)
         .window_drag()

@@ -5,12 +5,14 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="${MANGLA_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
 TAG="v$VERSION"
 ASSET_DIR="${1:-$ROOT/dist}"
-ZIP="$ASSET_DIR/Mangla-$VERSION-macos.zip"
-CHECKSUM="$ZIP.sha256"
 REPOSITORY="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 TARGET="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 
-if [[ ! -f "$ZIP" || ! -f "$CHECKSUM" ]]; then
+shopt -s nullglob
+ASSETS=("$ASSET_DIR"/Mangla-*.zip "$ASSET_DIR"/Mangla-*.tar.gz "$ASSET_DIR"/*.sha256)
+shopt -u nullglob
+
+if [[ ${#ASSETS[@]} -eq 0 ]]; then
     echo "error: release assets are missing in $ASSET_DIR" >&2
     exit 1
 fi
@@ -19,7 +21,7 @@ if gh api "repos/$REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
     echo "==> $TAG already exists; publishing nightly"
     gh release delete nightly --cleanup-tag -y >/dev/null 2>&1 || true
     gh api -X DELETE "repos/$REPOSITORY/git/refs/tags/nightly" >/dev/null 2>&1 || true
-    gh release create nightly "$ZIP" "$CHECKSUM" \
+    gh release create nightly "${ASSETS[@]}" \
         --prerelease \
         --target "$TARGET" \
         --title "Nightly" \
@@ -29,7 +31,7 @@ else
     NOTES_FILE="$(mktemp -t mangla-notes)"
     trap 'rm -f "$NOTES_FILE"' EXIT
     "$ROOT/Scripts/release-notes.sh" "$VERSION" > "$NOTES_FILE"
-    gh release create "$TAG" "$ZIP" "$CHECKSUM" \
+    gh release create "$TAG" "${ASSETS[@]}" \
         --target "$TARGET" \
         --title "Mangla $VERSION" \
         --notes-file "$NOTES_FILE"
