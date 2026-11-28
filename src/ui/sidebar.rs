@@ -343,7 +343,8 @@ fn collection_row(
                 .truncate()
                 .grow(1.0)
                 .shrink()
-                .min_w(0.0),
+                .min_w(0.0)
+                .help_when_truncated(collection.name.clone()),
         )
         .child(
             text(count_text)

@@ -143,7 +143,8 @@ pub fn chapter_picker_overlay(s: &AppState, session: &ReadingSession, kit: &Kit)
                             .truncate()
                             .grow(1.0)
                             .shrink()
-                            .min_w(0.0),
+                            .min_w(0.0)
+                            .help_when_truncated(entry.chapter.title.clone()),
                     )
                     .child(
                         text(page_count)

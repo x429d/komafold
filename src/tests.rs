@@ -1432,6 +1432,27 @@ fn e2e_reader_single_spread_pan_wheel_zoom_chapter_transition_and_modals() {
     });
     rt.frame(1.0 / 60.0);
     assert!(!rt.state.reading.as_ref().unwrap().chrome.is_side_visible);
+
+    // 10. Truncated long manga & chapter titles expose full title tooltip on hover
+    let long_title = "Very Long Manga Title That Truncates In Reader Sidebar And Cards";
+    let long_chapter = "Very Long Chapter Title That Truncates Inside Chapter Picker Button";
+    rt.state.reading.as_mut().unwrap().manga.title = long_title.into();
+    rt.state.reading.as_mut().unwrap().chapter.title = long_chapter.into();
+    rt.state.reading.as_mut().unwrap().chrome.is_side_visible = true;
+    rt.invalidate();
+    rt.frame(1.0 / 60.0);
+    let manga_help = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("reader-sidebar-manga-title"))
+        .and_then(|e| e.help);
+    let chapter_help = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("reader-sidebar-chapter-title"))
+        .and_then(|e| e.help);
+    assert_eq!(manga_help.as_deref(), Some(long_title));
+    assert_eq!(chapter_help.as_deref(), Some(long_chapter));
 }
 
 #[test]

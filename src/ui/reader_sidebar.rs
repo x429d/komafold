@@ -97,11 +97,13 @@ fn top_row(session: &ReadingSession) -> El {
         .child(spacer())
         .child(
             text(session.manga.title.clone())
+                .key("reader-sidebar-manga-title")
                 .font(Theme::ui_font(11.5, 500.0))
                 .color(Theme::TEXT_TERTIARY)
                 .truncate()
                 .shrink()
-                .min_w(0.0),
+                .min_w(0.0)
+                .help_when_truncated(session.manga.title.clone()),
         )
 }
 
@@ -150,12 +152,14 @@ fn chapter_row(session: &ReadingSession) -> El {
                             .a11y_hidden()
                             .child(
                                 text(session.chapter.title.clone())
+                                    .key("reader-sidebar-chapter-title")
                                     .font(Theme::ui_font(12.5, 600.0))
                                     .color(Theme::TEXT_PRIMARY)
                                     .truncate()
                                     .grow(1.0)
                                     .shrink()
-                                    .min_w(0.0),
+                                    .min_w(0.0)
+                                    .help_when_truncated(session.chapter.title.clone()),
                             )
                             .child(icon(&icons::CHEVRON_UP_DOWN, 11.0).color(Theme::TEXT_TERTIARY)),
                     ),

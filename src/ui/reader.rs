@@ -106,10 +106,10 @@ pub fn reader_view(
         root = root.child(
             el().key("reader-sidebar-pin")
                 .pin(Some(0.0), Some(0.0), None, Some(0.0))
-                .transition(Transition::offset(-36.0, 0.0).combined(Transition::opacity()))
+                .transition(Transition::offset(-18.0, 0.0).combined(Transition::opacity()))
                 .transition_motion(
-                    Curve::tween(0.20, Easing::EASE_OUT),
-                    Curve::tween(0.16, Easing::EASE_IN),
+                    Curve::tween(0.06, Easing::EASE_OUT),
+                    Curve::tween(0.09, Easing::EASE_IN),
                 )
                 .child(reader_sidebar(s, session, cx)),
         );

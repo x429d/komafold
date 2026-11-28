@@ -82,7 +82,8 @@ fn library_header(
             text(s.project_name())
                 .font(Theme::rounded_font(20.0, 700.0))
                 .color(Theme::TEXT_PRIMARY)
-                .truncate(),
+                .truncate()
+                .help_when_truncated(s.project_name()),
         )
         .child(
             text(count_text)
@@ -356,13 +357,15 @@ fn continue_banner(s: &AppState, manga: &MangaItem, chapter: &ChapterItem, page:
             text(manga.title.clone())
                 .font(Theme::rounded_font(17.0, 700.0))
                 .color(Theme::TEXT_PRIMARY)
-                .truncate(),
+                .truncate()
+                .help_when_truncated(manga.title.clone()),
         )
         .child(
-            text(subtitle)
+            text(subtitle.clone())
                 .font(Theme::ui_font(12.5, 500.0))
                 .color(Theme::TEXT_SECONDARY)
-                .truncate(),
+                .truncate()
+                .help_when_truncated(subtitle),
         )
         .child(
             row()
@@ -540,9 +543,11 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
                 .px(2.0)
                 .child(
                     text(manga.title.clone())
+                        .key(format!("card-title-{id}"))
                         .font(Theme::ui_font(13.5, 600.0))
                         .color(Theme::TEXT_PRIMARY)
-                        .truncate(),
+                        .truncate()
+                        .help_when_truncated(manga.title.clone()),
                 )
                 .child(
                     text(meta)
