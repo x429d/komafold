@@ -313,6 +313,7 @@ enum LegacyWorkspaceBookmark {
 
 enum LibraryPreferences {
     private static let sortKey = "mangla.library.sort"
+    private static let sortOrderKey = "mangla.library.sortOrder"
 
     static var sort: LibrarySort {
         get {
@@ -322,6 +323,16 @@ enum LibraryPreferences {
             return value
         }
         set { AppDefaults.shared.set(newValue.rawValue, forKey: sortKey) }
+    }
+
+    static var sortOrder: LibrarySortOrder {
+        get {
+            guard let raw = AppDefaults.shared.string(forKey: sortOrderKey),
+                let value = LibrarySortOrder(rawValue: raw)
+            else { return sort.defaultOrder }
+            return value
+        }
+        set { AppDefaults.shared.set(newValue.rawValue, forKey: sortOrderKey) }
     }
 }
 

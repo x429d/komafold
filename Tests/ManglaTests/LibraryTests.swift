@@ -295,14 +295,19 @@ final class LibraryOrderingTests: XCTestCase {
         id: String,
         title: String,
         chapters: Int,
-        addedAt: Date? = nil
+        pagesPerChapter: Int = 0,
+        addedAt: Date? = nil,
+        modifiedAt: Date? = nil
     ) -> MangaItem {
         let chapterItems = (0..<chapters).map { index in
-            ChapterItem(
+            let pages = (0..<pagesPerChapter).map { pageIndex in
+                PageItem(url: URL(fileURLWithPath: "/tmp/\(id)-\(index)-\(pageIndex).jpg"))
+            }
+            return ChapterItem(
                 id: "\(id)-chapter-\(index)",
                 title: "\(index + 1)",
                 containerURL: URL(fileURLWithPath: "/tmp/\(id)-\(index)"),
-                pages: []
+                pages: pages
             )
         }
         return MangaItem(
@@ -310,7 +315,8 @@ final class LibraryOrderingTests: XCTestCase {
             title: title,
             containerURL: URL(fileURLWithPath: "/tmp/\(id)"),
             chapters: chapterItems,
-            addedAt: addedAt
+            addedAt: addedAt,
+            modifiedAt: modifiedAt
         )
     }
 
@@ -326,6 +332,9 @@ final class LibraryOrderingTests: XCTestCase {
         ]
         let sorted = LibraryOrdering.sorted(items, by: .name, progress: [:])
         XCTAssertEqual(sorted.map(\.title), ["Alpha", "volume 2", "Volume 10"])
+
+        let reversed = LibraryOrdering.sorted(items, by: .name, order: .descending, progress: [:])
+        XCTAssertEqual(reversed.map(\.title), ["Volume 10", "volume 2", "Alpha"])
     }
 
     func testRecentSortPutsUnreadLast() {
@@ -341,6 +350,9 @@ final class LibraryOrderingTests: XCTestCase {
         ]
         let sorted = LibraryOrdering.sorted(items, by: .recent, progress: reading)
         XCTAssertEqual(sorted.map(\.id), ["new", "old", "unread"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .recent, order: .ascending, progress: reading)
+        XCTAssertEqual(ascending.map(\.id), ["old", "new", "unread"])
     }
 
     func testChapterCountSortIsDescending() {
@@ -351,6 +363,9 @@ final class LibraryOrderingTests: XCTestCase {
         ]
         let sorted = LibraryOrdering.sorted(items, by: .chapterCount, progress: [:])
         XCTAssertEqual(sorted.map(\.id), ["large", "medium", "small"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .chapterCount, order: .ascending, progress: [:])
+        XCTAssertEqual(ascending.map(\.id), ["small", "medium", "large"])
     }
 
     func testDateAddedSortPutsNewestFirstAndMissingDatesLast() {
@@ -362,6 +377,61 @@ final class LibraryOrderingTests: XCTestCase {
         ]
         let sorted = LibraryOrdering.sorted(items, by: .dateAdded, progress: [:])
         XCTAssertEqual(sorted.map(\.id), ["new", "old", "unknown"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .dateAdded, order: .ascending, progress: [:])
+        XCTAssertEqual(ascending.map(\.id), ["old", "new", "unknown"])
+    }
+
+    func testDateModifiedSortPutsMostRecentlyUpdatedFirstAndMissingLast() {
+        let now = Date()
+        let items = [
+            manga(id: "older", title: "Older", chapters: 1, addedAt: now, modifiedAt: now.addingTimeInterval(-3600)),
+            manga(id: "newer", title: "Newer", chapters: 1, addedAt: now.addingTimeInterval(-7200), modifiedAt: now),
+            manga(id: "unknown", title: "Unknown", chapters: 1),
+        ]
+        let sorted = LibraryOrdering.sorted(items, by: .dateModified, progress: [:])
+        XCTAssertEqual(sorted.map(\.id), ["newer", "older", "unknown"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .dateModified, order: .ascending, progress: [:])
+        XCTAssertEqual(ascending.map(\.id), ["older", "newer", "unknown"])
+    }
+
+    func testPageCountSortOrdersByTotalPages() {
+        let items = [
+            manga(id: "medium", title: "Medium", chapters: 2, pagesPerChapter: 10),
+            manga(id: "small", title: "Small", chapters: 1, pagesPerChapter: 5),
+            manga(id: "large", title: "Large", chapters: 3, pagesPerChapter: 20),
+        ]
+        let sorted = LibraryOrdering.sorted(items, by: .pageCount, progress: [:])
+        XCTAssertEqual(sorted.map(\.id), ["large", "medium", "small"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .pageCount, order: .ascending, progress: [:])
+        XCTAssertEqual(ascending.map(\.id), ["small", "medium", "large"])
+    }
+
+    func testProgressSortOrdersByCompletionFraction() {
+        let items = [
+            manga(id: "half", title: "Half", chapters: 2, pagesPerChapter: 10),
+            manga(id: "unread", title: "Unread", chapters: 1, pagesPerChapter: 10),
+            manga(id: "done", title: "Done", chapters: 1, pagesPerChapter: 10),
+        ]
+        let reading: [String: MangaProgress] = [
+            "half": MangaProgress(
+                chapters: ["half-chapter-0": ChapterProgress(pageIndex: 9, isCompleted: true)],
+                lastChapterID: "half-chapter-0",
+                updatedAt: Date()
+            ),
+            "done": MangaProgress(
+                chapters: ["done-chapter-0": ChapterProgress(pageIndex: 9, isCompleted: true)],
+                lastChapterID: "done-chapter-0",
+                updatedAt: Date()
+            ),
+        ]
+        let sorted = LibraryOrdering.sorted(items, by: .progress, progress: reading)
+        XCTAssertEqual(sorted.map(\.id), ["done", "half", "unread"])
+
+        let ascending = LibraryOrdering.sorted(items, by: .progress, order: .ascending, progress: reading)
+        XCTAssertEqual(ascending.map(\.id), ["unread", "half", "done"])
     }
 
     func testTiesFallBackToTitle() {

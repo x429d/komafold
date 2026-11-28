@@ -90,24 +90,46 @@ struct MangaItem: Identifiable, Hashable, Sendable {
     /// Filesystem creation date of the container, with the modification date
     /// as a fallback. Used by the "Date Added" library sort.
     let addedAt: Date?
+    /// Latest filesystem modification date across the container and its chapters.
+    /// Used by the "Date Modified" library sort.
+    let modifiedAt: Date?
 
     init(
         id: String,
         title: String,
         containerURL: URL,
         chapters: [ChapterItem],
-        addedAt: Date? = nil
+        addedAt: Date? = nil,
+        modifiedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
         self.containerURL = containerURL
         self.chapters = chapters
         self.addedAt = addedAt
+        self.modifiedAt = modifiedAt
     }
 
     var chapterCount: Int { chapters.count }
     var pageCount: Int { chapters.reduce(0) { $0 + $1.pageCount } }
     var coverSource: PageSource? { chapters.first?.firstPageSource }
+
+    func hasSameContent(as other: MangaItem) -> Bool {
+        guard id == other.id,
+            title == other.title,
+            containerURL == other.containerURL,
+            addedAt == other.addedAt,
+            modifiedAt == other.modifiedAt,
+            chapters.count == other.chapters.count
+        else { return false }
+
+        return zip(chapters, other.chapters).allSatisfy { lhs, rhs in
+            lhs.id == rhs.id
+                && lhs.title == rhs.title
+                && lhs.containerURL == rhs.containerURL
+                && lhs.pages == rhs.pages
+        }
+    }
 
     static func == (lhs: MangaItem, rhs: MangaItem) -> Bool { lhs.id == rhs.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
@@ -166,29 +188,68 @@ enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum LibrarySortOrder: String, CaseIterable, Sendable {
+    case ascending
+    case descending
+
+    var toggled: LibrarySortOrder {
+        self == .ascending ? .descending : .ascending
+    }
+
+    var title: String {
+        switch self {
+        case .ascending: t(.sortAscending)
+        case .descending: t(.sortDescending)
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .ascending: "arrow.up"
+        case .descending: "arrow.down"
+        }
+    }
+}
+
 enum LibrarySort: String, CaseIterable, Identifiable, Sendable {
     case name
+    case dateAdded
+    case dateModified
     case recent
     case chapterCount
-    case dateAdded
+    case pageCount
+    case progress
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .name: t(.sortName)
+        case .dateAdded: t(.sortDateAdded)
+        case .dateModified: t(.sortDateModified)
         case .recent: t(.sortRecent)
         case .chapterCount: t(.sortChapters)
-        case .dateAdded: t(.sortDateAdded)
+        case .pageCount: t(.sortPages)
+        case .progress: t(.sortProgress)
         }
     }
 
     var symbol: String {
         switch self {
         case .name: "textformat.abc"
+        case .dateAdded: "calendar"
+        case .dateModified: "calendar.badge.clock"
         case .recent: "clock"
         case .chapterCount: "list.number"
-        case .dateAdded: "calendar"
+        case .pageCount: "doc.on.doc"
+        case .progress: "chart.bar"
+        }
+    }
+
+    var defaultOrder: LibrarySortOrder {
+        switch self {
+        case .name: .ascending
+        case .dateAdded, .dateModified, .recent, .chapterCount, .pageCount, .progress: .descending
         }
     }
 }

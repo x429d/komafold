@@ -104,6 +104,29 @@ final class ProjectWatcherTests: XCTestCase {
         )
     }
 
+    func testTemporaryDownloadFilesAreIgnoredUntilFinalRename() {
+        for ext in ["crdownload", "download", "part", "partial", "tmp", "aria2", "!qb"] {
+            XCTAssertFalse(
+                ProjectWatcher.isRelevant(
+                    path: "/Library/Manga/Chapter 1.cbz.\(ext)",
+                    flags: fileFlags(kFSEventStreamEventFlagItemCreated)
+                )
+            )
+        }
+        XCTAssertTrue(
+            ProjectWatcher.isRelevant(
+                path: "/Library/Manga/Chapter 1.cbz",
+                flags: fileFlags(kFSEventStreamEventFlagItemRenamed)
+            )
+        )
+        XCTAssertTrue(
+            ProjectWatcher.isRelevant(
+                path: "/Library/Manga/Series.part",
+                flags: directoryFlags(kFSEventStreamEventFlagItemCreated)
+            )
+        )
+    }
+
     private func fileFlags(_ flags: Int) -> FSEventStreamEventFlags {
         FSEventStreamEventFlags(flags | kFSEventStreamEventFlagItemIsFile)
     }

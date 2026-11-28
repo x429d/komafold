@@ -12,11 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A searchable chapter picker in the reader opens any chapter without going back to the library (`L`).
 - The library supports keyboard navigation: `Cmd+F` focuses search, arrow keys move the card selection, `Return` opens it, and `Esc` clears it.
 - Plain `.zip` and `.rar` archives are scanned alongside `.cbz` and `.cbr`, and JPEG XL (`.jxl`) pages are supported.
-- The library can be sorted by name, recently read, chapter count, or date added, and remembers the choice.
+- The library can be sorted by name, date added, date modified, recently read, chapter count, page count, or reading progress, with ascending/descending order remembered across launches.
 - Cached pages are dropped when the system reports memory pressure, without interrupting the page being read.
 
 ### Fixed
 
+- Active downloads into a watched collection folder no longer reset the library scroll position, flash empty states, or trigger redundant rescans on temporary download files.
 - The card context menu no longer stops at the first 40 chapters; long lists are grouped into ranges.
 - The native sidebar toggle is removed on window update events instead of a fixed 0.8-second timer.
 
