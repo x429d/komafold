@@ -49,6 +49,7 @@ final class AppModel {
     var isLibrarySearchFocused = false
 
     private var storedSort: LibrarySort = LibraryPreferences.sort
+    private var storedSortOrder: LibrarySortOrder = LibraryPreferences.sortOrder
 
     var sort: LibrarySort {
         get { storedSort }
@@ -56,8 +57,29 @@ final class AppModel {
             guard newValue != storedSort else { return }
             storedSort = newValue
             LibraryPreferences.sort = newValue
+            storedSortOrder = newValue.defaultOrder
+            LibraryPreferences.sortOrder = newValue.defaultOrder
             libraryPage = 0
             selectedMangaID = nil
+        }
+    }
+
+    var sortOrder: LibrarySortOrder {
+        get { storedSortOrder }
+        set {
+            guard newValue != storedSortOrder else { return }
+            storedSortOrder = newValue
+            LibraryPreferences.sortOrder = newValue
+            libraryPage = 0
+            selectedMangaID = nil
+        }
+    }
+
+    func selectSort(_ newSort: LibrarySort) {
+        if newSort == storedSort {
+            sortOrder = storedSortOrder.toggled
+        } else {
+            sort = newSort
         }
     }
 
@@ -66,13 +88,15 @@ final class AppModel {
 
     // Status
     var scanningCollectionIDs: Set<UUID> = []
+    var scannedCollectionIDs: Set<UUID> = []
     var errorMessage: String?
 
     @ObservationIgnored private var initialScanTask: Task<Void, Never>?
     @ObservationIgnored private var scanTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var scanGeneration = ScanGeneration()
     @ObservationIgnored private var rescanTasks: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var watchers: [UUID: ProjectWatcher] = [:]
+    @ObservationIgnored private var pendingRescanCollectionIDs: Set<UUID> = []
+    @ObservationIgnored private var watchers: [UUID: (path: String, watcher: ProjectWatcher)] = [:]
     @ObservationIgnored private var scopedURLs: [UUID: URL] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored private var didBootstrap = false
@@ -136,7 +160,8 @@ final class AppModel {
     }
 
     var isLoadingSelectedCollection: Bool {
-        isScanningSelected && mangas.isEmpty
+        guard let id = selectedCollectionID else { return false }
+        return isScanningSelected && mangas.isEmpty && !scannedCollectionIDs.contains(id)
     }
 
     // MARK: - Bootstrap
@@ -307,7 +332,8 @@ final class AppModel {
         initialScanTask?.cancel()
         for task in scanTasks.values { task.cancel() }
         for task in rescanTasks.values { task.cancel() }
-        for watcher in watchers.values { watcher.stop() }
+        pendingRescanCollectionIDs.removeAll()
+        for entry in watchers.values { entry.watcher.stop() }
         for url in scopedURLs.values { url.stopAccessingSecurityScopedResource() }
         saveTask?.cancel()
         if persistenceEnabled {
@@ -408,9 +434,11 @@ final class AppModel {
         scanGeneration.invalidate(id)
         rescanTasks[id]?.cancel()
         rescanTasks[id] = nil
+        pendingRescanCollectionIDs.remove(id)
         scanningCollectionIDs.remove(id)
+        scannedCollectionIDs.remove(id)
 
-        watchers[id]?.stop()
+        watchers[id]?.watcher.stop()
         watchers[id] = nil
 
         if let url = scopedURLs.removeValue(forKey: id) {
@@ -454,6 +482,9 @@ final class AppModel {
     func scan(collectionID: UUID) {
         guard collections.contains(where: { $0.id == collectionID }) else { return }
 
+        rescanTasks[collectionID]?.cancel()
+        rescanTasks[collectionID] = nil
+        pendingRescanCollectionIDs.remove(collectionID)
         scanTasks[collectionID]?.cancel()
         let generation = beginScan(collectionID: collectionID)
 
@@ -478,6 +509,10 @@ final class AppModel {
         guard scanGeneration.isCurrent(collectionID, generation: generation) else { return false }
         scanningCollectionIDs.remove(collectionID)
         scanTasks[collectionID] = nil
+        scannedCollectionIDs.insert(collectionID)
+        if pendingRescanCollectionIDs.remove(collectionID) != nil {
+            scheduleRescan(collectionID: collectionID)
+        }
         return true
     }
 
@@ -508,7 +543,7 @@ final class AppModel {
     private func markScanFailed(collectionID: UUID, error: LibraryScanError) {
         guard let index = collections.firstIndex(where: { $0.id == collectionID }) else { return }
         collections[index].isAvailable = false
-        watchers[collectionID]?.stop()
+        watchers[collectionID]?.watcher.stop()
         watchers[collectionID] = nil
         errorMessage = error.localizedDescription
     }
@@ -524,26 +559,37 @@ final class AppModel {
     private func apply(_ snapshot: ProjectSnapshot, to id: UUID) {
         guard let index = collections.firstIndex(where: { $0.id == id }) else { return }
 
-        collections[index].mangas = snapshot.mangas
-        collections[index].isAvailable = true
+        let currentMangas = collections[index].mangas
+        let contentChanged =
+            currentMangas.count != snapshot.mangas.count
+            || !zip(currentMangas, snapshot.mangas).allSatisfy { $0.hasSameContent(as: $1) }
+
+        if contentChanged {
+            collections[index].mangas = snapshot.mangas
+        }
+        if !collections[index].isAvailable {
+            collections[index].isAvailable = true
+        }
         access(snapshot.projectURL, id: id)
         if collections[index].name.isEmpty, !snapshot.name.isEmpty {
             collections[index].name = snapshot.name
         }
 
-        if let last = collections[index].lastMangaID,
-            !snapshot.mangas.contains(where: { $0.id == last })
-        {
-            collections[index].lastMangaID = snapshot.mangas.first?.id
+        if contentChanged {
+            if let last = collections[index].lastMangaID,
+                !snapshot.mangas.contains(where: { $0.id == last })
+            {
+                collections[index].lastMangaID = snapshot.mangas.first?.id
+            }
+
+            if id == selectedCollectionID, let selected = selectedMangaID,
+                !snapshot.mangas.contains(where: { $0.id == selected })
+            {
+                selectedMangaID = nil
+            }
         }
 
-        if id == selectedCollectionID, let selected = selectedMangaID,
-            !snapshot.mangas.contains(where: { $0.id == selected })
-        {
-            selectedMangaID = nil
-        }
-
-        startWatcher(for: id)
+        startWatcherIfNeeded(for: id)
 
         if id == selectedCollectionID, let reading {
             let stillExists = snapshot.mangas.contains { manga in
@@ -555,32 +601,50 @@ final class AppModel {
             }
         }
 
-        if id == selectedCollectionID {
+        if id == selectedCollectionID, contentChanged {
             clampPage()
         }
 
-        scheduleSave()
+        if contentChanged {
+            scheduleSave()
+        }
     }
 
-    private func startWatcher(for id: UUID) {
-        watchers[id]?.stop()
-        watchers[id] = nil
-
+    private func startWatcherIfNeeded(for id: UUID) {
         guard let collection = collections.first(where: { $0.id == id }), collection.isAvailable else {
+            watchers[id]?.watcher.stop()
+            watchers[id] = nil
             return
         }
 
-        watchers[id] = ProjectWatcher(root: collection.directoryURL) { [weak self] in
+        let path = canonicalPath(collection.directoryURL)
+        if let existing = watchers[id], existing.path == path {
+            return
+        }
+
+        watchers[id]?.watcher.stop()
+        let watcher = ProjectWatcher(root: collection.directoryURL) { [weak self] in
             self?.scheduleRescan(collectionID: id)
         }
+        watchers[id] = (path: path, watcher: watcher)
     }
 
     private func scheduleRescan(collectionID: UUID) {
+        if scanTasks[collectionID] != nil || scanningCollectionIDs.contains(collectionID) {
+            pendingRescanCollectionIDs.insert(collectionID)
+            return
+        }
         rescanTasks[collectionID]?.cancel()
         rescanTasks[collectionID] = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(750))
+            try? await Task.sleep(for: .milliseconds(1200))
             guard !Task.isCancelled else { return }
-            self?.scan(collectionID: collectionID)
+            guard let self else { return }
+            self.rescanTasks[collectionID] = nil
+            if self.scanTasks[collectionID] != nil || self.scanningCollectionIDs.contains(collectionID) {
+                self.pendingRescanCollectionIDs.insert(collectionID)
+                return
+            }
+            self.scan(collectionID: collectionID)
         }
     }
 
@@ -624,7 +688,12 @@ final class AppModel {
                 return status(for: manga) == .completed
             }
         }
-        return LibraryOrdering.sorted(matches, by: storedSort, progress: progress)
+        return LibraryOrdering.sorted(
+            matches,
+            by: storedSort,
+            order: storedSortOrder,
+            progress: progress
+        )
     }
 
     func filterCount(_ filter: LibraryFilter) -> Int {
@@ -673,7 +742,10 @@ final class AppModel {
     }
 
     func clampPage() {
-        libraryPage = currentPage
+        let clamped = currentPage
+        if libraryPage != clamped {
+            libraryPage = clamped
+        }
     }
 
     // MARK: - Library keyboard selection
@@ -726,17 +798,7 @@ final class AppModel {
     }
 
     func progressFraction(for manga: MangaItem) -> Double {
-        guard manga.pageCount > 0, let mp = progress[manga.id] else { return 0 }
-        var readPages = 0
-        for chapter in manga.chapters {
-            guard let cp = mp.chapters[chapter.id] else { continue }
-            if cp.isCompleted {
-                readPages += chapter.pageCount
-            } else {
-                readPages += min(chapter.pageCount, max(0, cp.pageIndex + 1))
-            }
-        }
-        return min(1, Double(readPages) / Double(manga.pageCount))
+        LibraryOrdering.progressFraction(for: manga, progress: progress)
     }
 
     func resumeChapter(for manga: MangaItem) -> ChapterItem? {

@@ -71,7 +71,8 @@ enum LibraryScanner {
                 container: root,
                 projectRoot: root,
                 title: root.lastPathComponent,
-                addedAt: creationDate(of: root)
+                addedAt: creationDate(of: root),
+                modifiedAt: modificationDate(of: root)
             ) {
                 mangas.append(manga)
             }
@@ -81,7 +82,8 @@ enum LibraryScanner {
                     container: entry.url,
                     projectRoot: root,
                     title: entry.url.lastPathComponent,
-                    addedAt: entry.createdAt
+                    addedAt: entry.createdAt,
+                    modifiedAt: entry.modifiedAt
                 ) {
                     mangas.append(manga)
                 }
@@ -90,7 +92,8 @@ enum LibraryScanner {
                 if let manga = makeStandaloneManga(
                     file: file.url,
                     projectRoot: root,
-                    addedAt: file.createdAt
+                    addedAt: file.createdAt,
+                    modifiedAt: file.modifiedAt
                 ) {
                     mangas.append(manga)
                 }
@@ -109,7 +112,8 @@ enum LibraryScanner {
         container: URL,
         projectRoot: URL,
         title: String,
-        addedAt: Date?
+        addedAt: Date?,
+        modifiedAt: Date?
     ) -> MangaItem? {
         let mangaID = relativePath(of: container, from: projectRoot)
         let stableMangaID = mangaID.isEmpty ? "." : mangaID
@@ -125,19 +129,24 @@ enum LibraryScanner {
 
         guard !chapters.isEmpty else { return nil }
 
+        let latestChapterDate = chapters.compactMap { modificationDate(of: $0.containerURL) }.max()
+        let effectiveModifiedAt = [modifiedAt, latestChapterDate].compactMap { $0 }.max()
+
         return MangaItem(
             id: stableMangaID,
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             containerURL: container,
             chapters: chapters,
-            addedAt: addedAt
+            addedAt: addedAt,
+            modifiedAt: effectiveModifiedAt
         )
     }
 
     private static func makeStandaloneManga(
         file: URL,
         projectRoot: URL,
-        addedAt: Date?
+        addedAt: Date?,
+        modifiedAt: Date?
     ) -> MangaItem? {
         let title = file.deletingPathExtension().lastPathComponent
         guard let chapter = makeComicChapter(file: file, projectRoot: projectRoot, title: title) else {
@@ -149,7 +158,8 @@ enum LibraryScanner {
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             containerURL: file,
             chapters: [chapter],
-            addedAt: addedAt
+            addedAt: addedAt,
+            modifiedAt: modifiedAt
         )
     }
 
@@ -284,6 +294,7 @@ enum LibraryScanner {
         let isDirectory: Bool
         let isSymlink: Bool
         let createdAt: Date?
+        let modifiedAt: Date?
     }
 
     private static func listing(of directory: URL) -> [Entry]? {
@@ -308,7 +319,8 @@ enum LibraryScanner {
                     url: url,
                     isDirectory: values.isDirectory ?? false,
                     isSymlink: values.isSymbolicLink ?? false,
-                    createdAt: values.creationDate ?? values.contentModificationDate
+                    createdAt: values.creationDate ?? values.contentModificationDate,
+                    modifiedAt: values.contentModificationDate ?? values.creationDate
                 )
             } catch {
                 logger.debug(
@@ -321,6 +333,11 @@ enum LibraryScanner {
     private static func creationDate(of url: URL) -> Date? {
         let values = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         return values?.creationDate ?? values?.contentModificationDate
+    }
+
+    private static func modificationDate(of url: URL) -> Date? {
+        let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .creationDateKey])
+        return values?.contentModificationDate ?? values?.creationDate
     }
 
     private static func containsPages(in directory: URL, depth: Int) -> Bool {

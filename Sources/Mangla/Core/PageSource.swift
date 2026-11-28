@@ -72,6 +72,15 @@ enum PageFormat {
     /// extensions. The actual format is still detected from the file header.
     static let archiveExtensions: Set<String> = ["cbz", "cbr", "zip", "rar"]
     static let pdfExtensions: Set<String> = ["pdf"]
+    static let temporaryDownloadExtensions: Set<String> = [
+        "crdownload", "download", "part", "partial", "tmp", "temp",
+        "aria2", "!ut", "!qb", "filepart", "opdownload",
+    ]
+
+    static func isTemporaryDownloadName(_ name: String) -> Bool {
+        let ext = (name as NSString).pathExtension.lowercased()
+        return temporaryDownloadExtensions.contains(ext)
+    }
 
     static func isImageFile(_ url: URL) -> Bool {
         isImageName(url.lastPathComponent)

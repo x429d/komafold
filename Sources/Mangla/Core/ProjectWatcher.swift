@@ -110,8 +110,15 @@ final class ProjectWatcher {
         )
         guard flags & structural != 0 else { return false }
 
-        let components = URL(fileURLWithPath: path).pathComponents
-        return !components.contains { PageFormat.isHiddenName($0) }
+        let url = URL(fileURLWithPath: path)
+        let components = url.pathComponents
+        if components.contains(where: { PageFormat.isHiddenName($0) }) { return false }
+
+        let isDirectory = flags & FSEventStreamEventFlags(kFSEventStreamEventFlagItemIsDir) != 0
+        if !isDirectory, PageFormat.isTemporaryDownloadName(url.lastPathComponent) {
+            return false
+        }
+        return true
     }
 }
 

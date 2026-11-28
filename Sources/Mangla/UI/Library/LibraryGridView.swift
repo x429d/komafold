@@ -107,18 +107,21 @@ struct LibraryGridView: View {
 
     // MARK: - Main scroll content
 
-    /// Changing the filter, search, collection or page rebuilds the scroll
-    /// view. This guarantees a clean top position even when the previous
+    /// Changing the filter, search, sort, collection or page rebuilds the
+    /// scroll view. This guarantees a clean top position even when the previous
     /// content was shorter than the old scroll offset (otherwise the grid can
     /// show a blank area after filtering while scrolled down).
+    /// Item count is intentionally excluded so background folder rescans during
+    /// active downloads never reset the user's scroll position.
     private var libraryResetID: String {
         let collection = model.selectedCollectionID?.uuidString ?? "none"
         return [
             collection,
             model.filter.rawValue,
             model.searchText,
+            model.sort.rawValue,
+            model.sortOrder.rawValue,
             String(model.currentPage),
-            String(model.filteredMangas.count),
         ].joined(separator: "|")
     }
 
@@ -203,18 +206,18 @@ struct LibraryGridView: View {
 
             Spacer()
 
-            if model.isScanning {
-                ProgressView()
-                    .controlSize(.mini)
-                    .scaleEffect(0.7)
-                    .frame(width: 18, height: 18)
-            }
+            ProgressView()
+                .controlSize(.mini)
+                .scaleEffect(0.7)
+                .frame(width: 18, height: 18)
+                .opacity(model.isScanning ? 1 : 0)
+                .accessibilityHidden(!model.isScanning)
 
             Menu {
                 ForEach(LibrarySort.allCases) { sort in
                     Button {
                         withAnimation(Theme.snappy) {
-                            model.sort = sort
+                            model.selectSort(sort)
                         }
                     } label: {
                         Label(
@@ -223,13 +226,34 @@ struct LibraryGridView: View {
                         )
                     }
                 }
+                Divider()
+                ForEach(LibrarySortOrder.allCases, id: \.self) { order in
+                    Button {
+                        withAnimation(Theme.snappy) {
+                            model.sortOrder = order
+                        }
+                    } label: {
+                        Label(
+                            order.title,
+                            systemImage: model.sortOrder == order ? "checkmark" : order.symbol
+                        )
+                    }
+                }
             } label: {
-                Image(systemName: "arrow.up.arrow.down")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Color.white.opacity(0.05)))
-                    .overlay(Circle().strokeBorder(Theme.stroke, lineWidth: 1))
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down")
+                        .font(.system(size: 10, weight: .semibold))
+                    Text(model.sort.title)
+                        .font(.system(size: 11, weight: .semibold))
+                    Image(systemName: model.sortOrder.symbol)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(Theme.textTertiary)
+                }
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(Capsule().fill(Color.white.opacity(0.05)))
+                .overlay(Capsule().strokeBorder(Theme.stroke, lineWidth: 1))
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)

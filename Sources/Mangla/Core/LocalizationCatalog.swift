@@ -78,7 +78,12 @@ enum LocKey: String, CaseIterable, Sendable {
     case sortName
     case sortRecent
     case sortChapters
+    case sortPages
+    case sortProgress
     case sortDateAdded
+    case sortDateModified
+    case sortAscending
+    case sortDescending
     case nothingFound
     case tryAnotherQuery
     case resetFilters
@@ -327,7 +332,12 @@ extension LocKey {
         .sortName: "Name",
         .sortRecent: "Recently Read",
         .sortChapters: "Chapter Count",
+        .sortPages: "Page Count",
+        .sortProgress: "Reading Progress",
         .sortDateAdded: "Date Added",
+        .sortDateModified: "Date Modified",
+        .sortAscending: "Ascending",
+        .sortDescending: "Descending",
         .nothingFound: "Nothing Found",
         .tryAnotherQuery: "Try a different query or filter.",
         .resetFilters: "Reset Filters",
@@ -554,7 +564,12 @@ extension LocKey {
         .sortName: "По имени",
         .sortRecent: "Недавно читанные",
         .sortChapters: "По числу глав",
+        .sortPages: "По числу страниц",
+        .sortProgress: "По прогрессу",
         .sortDateAdded: "По дате добавления",
+        .sortDateModified: "По дате изменения",
+        .sortAscending: "По возрастанию",
+        .sortDescending: "По убыванию",
         .nothingFound: "Ничего не найдено",
         .tryAnotherQuery: "Попробуйте изменить запрос или фильтр.",
         .resetFilters: "Сбросить фильтры",
