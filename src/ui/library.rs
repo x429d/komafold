@@ -10,8 +10,8 @@ use crate::ui::theme::{
     thumbnail_image, title_placeholder, window_traffic_lights,
 };
 use rune::{
-    Align, Color, Cursor, Curve, Cx, Easing, El, PointerPress, ScrollSpec, SurfaceFit, Tx, col, el,
-    icon, row, spacer, text,
+    Align, Color, Cursor, Curve, Cx, Easing, El, PointerPress, ScrollSpec, Spring, SpringPair,
+    SurfaceFit, Transition, Tx, col, el, icon, row, spacer, text,
 };
 use rune_kit::{Kit, Menu, MenuEntry, MenuItem, scroll_bar};
 
@@ -389,10 +389,13 @@ fn continue_banner(s: &AppState, manga: &MangaItem, chapter: &ChapterItem, page:
                 ),
         );
 
+    let hovered = s.hovered_continue_banner;
     let action_pill = row()
         .px(14.0)
         .py(8.0)
         .radius(999.0)
+        .scale(if hovered { 1.05 } else { 1.0 })
+        .scale_motion(Theme::SPRING)
         .fill(Theme::ACCENT)
         .items_center()
         .gap(6.0)
@@ -414,17 +417,33 @@ fn continue_banner(s: &AppState, manga: &MangaItem, chapter: &ChapterItem, page:
         .gap(18.0)
         .radius(14.0)
         .items_center()
+        .motion(Theme::SPRING)
         .press_scale(0.992)
         .press_motion(
             Curve::tween(0.08, Easing::EASE_OUT),
             Curve::tween(0.14, Easing::EASE_OUT),
+        )
+        .transition(
+            Transition::offset(0.0, 8.0)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(Theme::SPRING, Spring::smooth(0.18, 0.0))),
         )
         .linear_gradient(
             std::f32::consts::FRAC_PI_4,
             [(0.0, Theme::PANEL_STRONG), (1.0, Theme::PANEL)],
         )
         .hover(Theme::rgba(1.0, 1.0, 1.0, 0.03))
-        .border(1.0, Theme::ACCENT.alpha(0.30))
+        .border(
+            1.0,
+            if hovered {
+                Theme::ACCENT.alpha(0.45)
+            } else {
+                Theme::ACCENT.alpha(0.28)
+            },
+        )
+        .on_hover_change(|s: &mut AppState, hovering, _tx| {
+            s.hovered_continue_banner = hovering;
+        })
         .on_press(move |s: &mut AppState| {
             s.open_reader(
                 manga_clone.clone(),
@@ -443,6 +462,7 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
     let status = s.status_for(manga);
     let fraction = s.progress_fraction(manga);
     let is_selected = s.selected_manga_id.as_deref() == Some(id.as_str());
+    let is_active = s.last_manga_id() == Some(id.as_str());
     let is_hovered = s.hovered_manga_id.as_deref() == Some(id.as_str());
     let menu_open = s
         .card_context_menu
@@ -469,11 +489,14 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
         .aspect_ratio(0.68)
         .radius(11.0)
         .clip_rounded(11.0)
+        .motion(Theme::SPRING)
         .fill(Theme::PANEL)
         .border(
             if is_selected { 2.0 } else { 1.0 },
             if is_selected {
                 Theme::ACCENT
+            } else if is_active {
+                Theme::ACCENT.alpha(0.55)
             } else if is_hovered {
                 Theme::STROKE_STRONG
             } else {
@@ -489,7 +512,12 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
 
     if status != ReadingStatus::Unread || is_hovered || is_selected {
         cover = cover.child(
-            el().pin(Some(9.0), Some(9.0), None, None)
+            el().key(format!("card-badge-{id}"))
+                .pin(Some(9.0), Some(9.0), None, None)
+                .transition(
+                    Transition::opacity()
+                        .springs(SpringPair::new(Theme::SNAPPY, Spring::smooth(0.14, 0.0))),
+                )
                 .child(status_badge(status)),
         );
     }
@@ -511,6 +539,42 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
         );
     }
 
+    if is_hovered {
+        let action_label = if status == ReadingStatus::Reading {
+            t(LocKey::ContinueAction)
+        } else {
+            t(LocKey::Read)
+        };
+        cover = cover.child(
+            el().key(format!("card-hover-{id}"))
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .fill(Theme::rgba(0.0, 0.0, 0.0, 0.22))
+                .center()
+                .transition(
+                    Transition::scale(0.94)
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(Theme::SNAPPY, Spring::smooth(0.14, 0.0))),
+                )
+                .child(
+                    row()
+                        .px(13.0)
+                        .py(7.0)
+                        .gap(6.0)
+                        .radius(999.0)
+                        .backdrop_blur(14.0)
+                        .fill(Theme::PANEL_STRONG.alpha(0.86))
+                        .border(1.0, Theme::rgba(1.0, 1.0, 1.0, 0.22))
+                        .items_center()
+                        .child(icon(&icons::BOOK_FILL, 10.5).color(Color::WHITE))
+                        .child(
+                            text(action_label)
+                                .font(Theme::ui_font(11.0, 600.0))
+                                .color(Color::WHITE),
+                        ),
+                ),
+        );
+    }
+
     let id_hover = id.clone();
     let id_ctx = id.clone();
     let manga_open = manga.clone();
@@ -523,6 +587,8 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
         .cursor(Cursor::Pointer)
         .w_full()
         .gap(9.0)
+        .scale(if is_hovered { 1.022 } else { 1.0 })
+        .scale_motion(Theme::SPRING)
         .press_scale(0.985)
         .press_motion(
             Curve::tween(0.08, Easing::EASE_OUT),

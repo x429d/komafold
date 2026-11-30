@@ -13,9 +13,9 @@ use crate::ui::reader_overlays::{
 use crate::ui::reader_sidebar::reader_sidebar;
 use crate::ui::theme::{Theme, icons};
 use rune::{
-    Align, Color, Cursor, Curve, Cx, Drag, Easing, El, GesturePhase, MagnifyEvent, Phase,
-    PointerButton, PointerEvent, PointerPress, ScrollPos, SurfaceFit, Transition, WheelEvent, col,
-    el, icon, row, text,
+    Align, Color, Cursor, Cx, Drag, Edge, El, GesturePhase, MagnifyEvent, Phase, PointerButton,
+    PointerEvent, PointerPress, ScrollPos, Spring, SpringPair, SurfaceFit, Transition, WheelEvent,
+    col, el, icon, row, text,
 };
 use rune_kit::{Kit, Menu, MenuItem, ScrollBar};
 use std::time::{Duration, Instant};
@@ -45,12 +45,26 @@ pub fn reader_view(
         .fill(Theme::READER_BACKGROUND)
         .on_pointer_move_local(|s: &mut AppState, ev: PointerEvent, tx| {
             let mut visibility_changed = false;
+            let mut zone_changed = false;
             if let Some(r) = &mut s.reading {
                 r.last_pointer_viewport = [ev.x, ev.y];
                 visibility_changed = r.chrome.update_pointer(ev.x, tx);
+                let next_zone = if r.chrome.is_side_visible
+                    && ev.x <= crate::ui::reader_sidebar::SIDEBAR_WIDTH
+                {
+                    ReaderSideZone::Middle
+                } else {
+                    ReaderInteraction::side_zone(ev.x, r.viewport_size[0])
+                };
+                if next_zone != r.pointer_zone {
+                    r.pointer_zone = next_zone;
+                    zone_changed = true;
+                }
             }
-            if !visibility_changed {
+            if !visibility_changed && !zone_changed {
                 tx.live_only();
+            } else if !visibility_changed && zone_changed {
+                tx.instant();
             }
         })
         .on_hover_change(|s: &mut AppState, hovered, tx| {
@@ -93,11 +107,10 @@ pub fn reader_view(
 
     if !session.is_loading_chapter
         && is_at_end_of_chapter(session)
-        && session.manga.chapters.len() > 1
         && !session.is_help_visible
         && !session.is_chapter_picker_visible
     {
-        if let Some(pill) = end_of_chapter_pill(session) {
+        if let Some(pill) = end_of_chapter_pill(s, session) {
             root = root.child(pill);
         }
     }
@@ -106,10 +119,13 @@ pub fn reader_view(
         root = root.child(
             el().key("reader-sidebar-pin")
                 .pin(Some(0.0), Some(0.0), None, Some(0.0))
-                .transition(Transition::offset(-18.0, 0.0).combined(Transition::opacity()))
-                .transition_motion(
-                    Curve::tween(0.06, Easing::EASE_OUT),
-                    Curve::tween(0.09, Easing::EASE_IN),
+                .transition(
+                    Transition::offset(-26.0, 0.0)
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(
+                            Spring::smooth(0.22, 0.0),
+                            Spring::smooth(0.18, 0.0),
+                        )),
                 )
                 .child(reader_sidebar(s, session, cx)),
         );
@@ -149,13 +165,32 @@ fn page_canvas(
     let layout = PageLayoutCalculator::layout(&slots, session.fit_mode, [vp_w, vp_h], 12.0);
     let quality = session.render_quality();
 
-    let mut stage = el()
-        .key("reader-page-stage")
+    let turn_tr = match session.last_turn_forward {
+        Some(moving_forward) => {
+            let from_right = ReaderInteraction::comes_from_right(moving_forward, session.direction);
+            let edge = if from_right {
+                Edge::Trailing
+            } else {
+                Edge::Leading
+            };
+            let turn_spring = Spring::new(0.16, 0.0);
+            Transition::asymmetric(
+                Transition::move_edge(edge),
+                Transition::move_edge(edge.opposite()),
+            )
+            .springs(SpringPair::new(turn_spring, turn_spring))
+        }
+        None => Transition::none(),
+    };
+
+    let mut spread_layer = el()
+        .key(format!(
+            "spread-{}-{}-{}",
+            session.id, session.chapter.id, session.spread_index
+        ))
         .w_full()
         .h_full()
-        .origin(0.5, 0.5)
-        .live_scale(&session.live_zoom)
-        .live_offset(&session.live_pan);
+        .transition(turn_tr);
 
     let ox = (vp_w - layout.surface_rect[2]) * 0.5;
     let oy = (vp_h - layout.surface_rect[3]) * 0.5;
@@ -164,20 +199,37 @@ fn page_canvas(
         let card = page_image_box(slot, quality, pw, ph)
             .key(format!("page-{}", slot.source.cache_key()))
             .absolute(ox + rx, oy + ry);
-        stage = stage.child(card);
+        spread_layer = spread_layer.child(card);
     }
 
+    let stage = el()
+        .key("reader-page-stage")
+        .w_full()
+        .h_full()
+        .origin(0.5, 0.5)
+        .live_scale(&session.live_zoom)
+        .live_offset(&session.live_pan)
+        .child_exit(turn_tr)
+        .child(spread_layer);
+
     let can_pan = session.can_pan();
+    let cursor = if can_pan {
+        if session.is_dragging_pan {
+            Cursor::Grabbing
+        } else {
+            Cursor::Grab
+        }
+    } else if session.pointer_zone == ReaderSideZone::Middle {
+        Cursor::Default
+    } else {
+        Cursor::Pointer
+    };
     let trigger = el()
         .key("reader-page-canvas")
         .w_full()
         .h_full()
         .clip_rounded(0.0)
-        .cursor(if can_pan {
-            Cursor::Grab
-        } else {
-            Cursor::Default
-        })
+        .cursor(cursor)
         .on_drag(move |s: &mut AppState, d: &mut Drag, tx| {
             let click_action = {
                 let Some(r) = &mut s.reading else {
@@ -187,11 +239,13 @@ fn page_canvas(
                     match d.phase {
                         Phase::Down => {
                             r.drag_pan_start = r.pan;
+                            r.is_dragging_pan = false;
                             tx.live_only();
                             None
                         }
                         Phase::Move => {
                             if d.dx.hypot(d.dy) > 3.0 {
+                                r.is_dragging_pan = true;
                                 let next = [r.drag_pan_start[0] + d.dx, r.drag_pan_start[1] + d.dy];
                                 r.set_camera(r.zoom, next);
                             }
@@ -199,6 +253,7 @@ fn page_canvas(
                             None
                         }
                         Phase::Up => {
+                            r.is_dragging_pan = false;
                             if d.dx.hypot(d.dy) <= 6.0 && d.clicks == 1 {
                                 let w = r.viewport_size[0].max(1.0);
                                 Some(ReaderInteraction::click_action(d.x, w, r.direction))
@@ -239,32 +294,98 @@ fn page_canvas(
                 let Some(r) = &mut s.reading else {
                     return false;
                 };
-                if ev.mods.cmd || ev.mods.ctrl {
+                if ev.mods.cmd || (!cfg!(target_os = "macos") && ev.mods.ctrl) {
                     let scale = if ev.precise { 0.008 } else { 0.004 };
                     let factor = (ev.dy * scale).exp().clamp(0.75, 1.35);
                     let target = r.zoom * factor;
                     r.zoom_at(target, [ev.x, ev.y], false, tx);
                     return true;
                 }
-                let axis = ReaderInteraction::scroll_axis(ev.dx, ev.dy);
-                let allow_horiz_swipe =
-                    axis == ReaderScrollAxis::Horizontal && r.zoom <= 1.01 && r.fits_horizontally();
+
+                let raw_axis = ReaderInteraction::scroll_axis(ev.dx, ev.dy);
+                let now = Instant::now();
+
+                if ev.momentum {
+                    let eff_axis = r.wheel_gesture_axis.unwrap_or(raw_axis);
+                    let allow_horiz_swipe = eff_axis == ReaderScrollAxis::Horizontal
+                        && r.zoom <= 1.01
+                        && r.fits_horizontally();
+                    if r.can_pan() && !allow_horiz_swipe && !r.wheel_fired {
+                        let next = [r.pan[0] + ev.dx, r.pan[1] + ev.dy];
+                        r.set_camera(r.zoom, next);
+                        tx.live_only();
+                    }
+                    return true;
+                }
+
+                if ev.precise {
+                    match ev.phase {
+                        GesturePhase::Began => {
+                            r.wheel_in_phased_gesture = true;
+                            r.wheel_accum = 0.0;
+                            r.wheel_fired = false;
+                            r.wheel_gesture_axis = None;
+                            r.wheel_last_event = Some(now);
+                            if ev.dx.abs() < 0.01 && ev.dy.abs() < 0.01 {
+                                return true;
+                            }
+                        }
+                        GesturePhase::Ended => {
+                            r.wheel_in_phased_gesture = false;
+                            r.wheel_accum = 0.0;
+                            r.wheel_fired = false;
+                            r.wheel_gesture_axis = None;
+                            r.wheel_last_event = Some(now);
+                            return true;
+                        }
+                        GesturePhase::Moved => {
+                            if !r.wheel_in_phased_gesture
+                                && r.wheel_last_event.is_some_and(|t| {
+                                    now.duration_since(t) >= Duration::from_millis(180)
+                                })
+                            {
+                                r.wheel_accum = 0.0;
+                                r.wheel_fired = false;
+                                r.wheel_gesture_axis = None;
+                            }
+                            r.wheel_last_event = Some(now);
+                        }
+                    }
+                }
+
+                if r.wheel_in_phased_gesture
+                    && r.wheel_gesture_axis.is_none()
+                    && (ev.dx.abs() > 0.5 || ev.dy.abs() > 0.5)
+                {
+                    r.wheel_gesture_axis = Some(raw_axis);
+                }
+
+                let eff_axis = r.wheel_gesture_axis.unwrap_or(raw_axis);
+                let allow_horiz_swipe = eff_axis == ReaderScrollAxis::Horizontal
+                    && r.zoom <= 1.01
+                    && r.fits_horizontally();
+
+                if r.wheel_fired {
+                    return true;
+                }
+
                 if r.can_pan() && !allow_horiz_swipe {
                     let next = [r.pan[0] + ev.dx, r.pan[1] + ev.dy];
                     r.set_camera(r.zoom, next);
                     tx.live_only();
                     return true;
                 }
-                let primary = if axis == ReaderScrollAxis::Horizontal {
+
+                let primary = if eff_axis == ReaderScrollAxis::Horizontal {
                     ev.dx
                 } else {
                     ev.dy
                 };
+
                 if !ev.precise {
                     if primary.abs() < 0.01 {
                         return false;
                     }
-                    let now = Instant::now();
                     if r.last_wheel_step
                         .is_some_and(|t| now.duration_since(t) < Duration::from_millis(110))
                     {
@@ -273,32 +394,22 @@ fn page_canvas(
                     r.last_wheel_step = Some(now);
                     Some(ReaderInteraction::wheel_step_is_next(
                         primary,
-                        axis,
+                        eff_axis,
                         r.direction,
                     ))
                 } else {
-                    if matches!(ev.phase, GesturePhase::Began | GesturePhase::Ended) {
-                        r.wheel_accum = 0.0;
-                        r.wheel_fired = false;
-                        if ev.phase == GesturePhase::Ended {
-                            return false;
-                        }
-                    }
-                    let now = Instant::now();
-                    if r.wheel_fired
-                        && r.last_wheel_step
-                            .is_some_and(|t| now.duration_since(t) >= Duration::from_millis(420))
-                    {
-                        r.wheel_accum = 0.0;
-                        r.wheel_fired = false;
-                    }
-                    if r.wheel_fired {
-                        return true;
-                    }
+                    let threshold = if eff_axis == ReaderScrollAxis::Horizontal {
+                        58.0
+                    } else {
+                        46.0
+                    };
                     r.wheel_accum += primary;
-                    if r.wheel_accum.abs() >= 46.0 {
-                        let is_next =
-                            ReaderInteraction::wheel_step_is_next(r.wheel_accum, axis, r.direction);
+                    if r.wheel_accum.abs() >= threshold {
+                        let is_next = ReaderInteraction::wheel_step_is_next(
+                            r.wheel_accum,
+                            eff_axis,
+                            r.direction,
+                        );
                         r.wheel_accum = 0.0;
                         r.wheel_fired = true;
                         r.last_wheel_step = Some(now);
@@ -387,9 +498,15 @@ fn webtoon_canvas(
         .h_full()
         .scroll_xy()
         .cursor(if can_pan {
-            Cursor::Grab
-        } else {
+            if session.is_dragging_pan {
+                Cursor::Grabbing
+            } else {
+                Cursor::Grab
+            }
+        } else if session.pointer_zone == ReaderSideZone::Middle {
             Cursor::Default
+        } else {
+            Cursor::Pointer
         })
         .on_scroll_offset(move |pos: ScrollPos| {
             let prev_y = scroll_live.get()[1];
@@ -419,9 +536,13 @@ fn webtoon_canvas(
                     match d.phase {
                         Phase::Down => {
                             r.drag_pan_start = r.webtoon_scroll.get();
+                            r.is_dragging_pan = false;
                             tx.live_only();
                         }
                         Phase::Move => {
+                            if d.dx.hypot(d.dy) > 3.0 {
+                                r.is_dragging_pan = true;
+                            }
                             let next_x = (r.drag_pan_start[0] - d.dx).clamp(0.0, max_x);
                             let next_y = (r.drag_pan_start[1] - d.dy).clamp(0.0, max_y);
                             r.webtoon_scroll.set([next_x, next_y]);
@@ -429,6 +550,7 @@ fn webtoon_canvas(
                             tx.live_only();
                         }
                         Phase::Up => {
+                            r.is_dragging_pan = false;
                             tx.live_only();
                         }
                     }
@@ -697,17 +819,31 @@ fn wrap_reader_context_menu(
 }
 
 fn loading_chapter_view() -> El {
-    el().w_full().h_full().center().child(
-        col()
-            .items_center()
-            .gap(12.0)
-            .child(icon(&icons::BOOK_CLOSED, 28.0).color(Theme::ACCENT_SOFT))
-            .child(
-                text(t(LocKey::LoadingChapter))
-                    .font(Theme::ui_font(13.0, 500.0))
-                    .color(Theme::TEXT_SECONDARY),
-            ),
-    )
+    el().key("reader-loading")
+        .w_full()
+        .h_full()
+        .center()
+        .transition(Transition::opacity().springs(SpringPair::new(
+            Spring::smooth(0.16, 0.0),
+            Spring::smooth(0.14, 0.0),
+        )))
+        .child(
+            col()
+                .items_center()
+                .gap(12.0)
+                .px(24.0)
+                .py(18.0)
+                .radius(14.0)
+                .backdrop_blur(18.0)
+                .fill(Theme::PANEL_STRONG.alpha(0.88))
+                .border(1.0, Theme::STROKE)
+                .child(icon(&icons::BOOK_CLOSED, 26.0).color(Theme::ACCENT_SOFT))
+                .child(
+                    text(t(LocKey::LoadingChapter))
+                        .font(Theme::ui_font(12.5, 500.0))
+                        .color(Theme::TEXT_SECONDARY),
+                ),
+        )
 }
 
 fn corner_page_pill(session: &ReadingSession) -> El {
@@ -725,6 +861,10 @@ fn corner_page_pill(session: &ReadingSession) -> El {
         .backdrop_blur(14.0)
         .fill(Theme::PANEL.alpha(0.75))
         .border(1.0, Theme::STROKE)
+        .transition(Transition::opacity().springs(SpringPair::new(
+            Spring::smooth(0.18, 0.0),
+            Spring::smooth(0.14, 0.0),
+        )))
         .child(
             text(label)
                 .font(Theme::mono_font(11.0, 600.0))
@@ -744,14 +884,18 @@ fn is_at_end_of_chapter(session: &ReadingSession) -> bool {
     }
 }
 
-fn end_of_chapter_pill(session: &ReadingSession) -> Option<El> {
-    let idx = session
-        .manga
-        .chapters
-        .iter()
-        .position(|c| c.id == session.chapter.id)?;
-    let next_ch = session.manga.chapters.get(idx + 1)?;
-    let label = tf1(LocKey::ToastNextUp, &next_ch.title);
+fn end_of_chapter_pill(s: &AppState, session: &ReadingSession) -> Option<El> {
+    let (next_manga, next_ch) = s.next_reading_target(&session.manga.id, &session.chapter.id)?;
+    let subtitle = if next_manga.id == session.manga.id {
+        next_ch.title
+    } else if next_manga.chapters.len() <= 1
+        || next_ch.title.eq_ignore_ascii_case(&next_manga.title)
+    {
+        next_manga.title
+    } else {
+        format!("{} · {}", next_manga.title, next_ch.title)
+    };
+    let label = tf1(LocKey::ToastNextUp, subtitle);
 
     Some(
         el().key("end-of-chapter-pill")
@@ -764,6 +908,13 @@ fn end_of_chapter_pill(session: &ReadingSession) -> Option<El> {
             .py(8.0)
             .radius(999.0)
             .backdrop_blur(18.0)
+            .press_scale(0.97)
+            .press_motion(Theme::SNAPPY, Theme::SNAPPY)
+            .transition(
+                Transition::offset(0.0, 16.0)
+                    .combined(Transition::opacity())
+                    .springs(SpringPair::new(Theme::SPRING, Spring::smooth(0.20, 0.0))),
+            )
             .fill(Theme::ACCENT.alpha(0.92))
             .hover(Theme::ACCENT_SOFT)
             .border(1.0, Theme::rgba(1.0, 1.0, 1.0, 0.22))
@@ -788,8 +939,13 @@ fn toast_pill(msg: &str) -> El {
     row()
         .key("reader-toast")
         .w_full()
-        .pin(Some(0.0), None, Some(0.0), Some(28.0))
+        .pin(Some(0.0), Some(22.0), Some(0.0), None)
         .center()
+        .transition(
+            Transition::offset(0.0, -16.0)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(Theme::SPRING, Spring::smooth(0.20, 0.0))),
+        )
         .child(
             el().px(14.0)
                 .py(8.0)

@@ -2,7 +2,10 @@ use crate::core::localization::{CountedNoun, LocKey, Localization, t};
 use crate::state::AppState;
 use crate::state::reading_session::ReadingSession;
 use crate::ui::theme::{Theme, icons};
-use rune::{Color, Cursor, El, ScrollSpec, col, el, icon, row, spacer, text, text_input};
+use rune::{
+    Color, Cursor, El, ScrollSpec, Spring, SpringPair, Transition, col, el, icon, row, spacer,
+    text, text_input,
+};
 use rune_kit::{Kit, scroll_bar};
 
 pub fn chapter_picker_overlay(s: &AppState, session: &ReadingSession, kit: &Kit) -> Option<El> {
@@ -193,6 +196,14 @@ pub fn chapter_picker_overlay(s: &AppState, session: &ReadingSession, kit: &Kit)
         .fill(Theme::PANEL_STRONG.alpha(0.95))
         .border(1.0, Theme::STROKE_STRONG)
         .shadow(18.0, 44.0, Theme::rgba(0.0, 0.0, 0.0, 0.72))
+        .transition(
+            Transition::scale(0.96)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    Spring::smooth(0.16, 0.0),
+                    Spring::smooth(0.12, 0.0),
+                )),
+        )
         .modal_tx(true, |s: &mut AppState, _tx| {
             if let Some(r) = &mut s.reading {
                 r.hide_chapter_picker();
@@ -207,6 +218,10 @@ pub fn chapter_picker_overlay(s: &AppState, session: &ReadingSession, kit: &Kit)
         el().key("chapter-picker-backdrop")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(Theme::rgba(0.0, 0.0, 0.0, 0.50))
+            .transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.14, 0.0),
+                Spring::smooth(0.12, 0.0),
+            )))
             .center()
             .child(card),
     )
@@ -306,6 +321,14 @@ pub fn reader_shortcuts_overlay(session: &ReadingSession) -> Option<El> {
         .fill(Theme::PANEL_STRONG.alpha(0.95))
         .border(1.0, Theme::STROKE_STRONG)
         .shadow(18.0, 44.0, Theme::rgba(0.0, 0.0, 0.0, 0.72))
+        .transition(
+            Transition::scale(0.96)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    Spring::smooth(0.18, 0.0),
+                    Spring::smooth(0.14, 0.0),
+                )),
+        )
         .modal_tx(true, |s: &mut AppState, _tx| {
             if let Some(r) = &mut s.reading {
                 r.hide_help();
@@ -368,6 +391,10 @@ pub fn reader_shortcuts_overlay(session: &ReadingSession) -> Option<El> {
         el().key("shortcuts-backdrop")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(Theme::rgba(0.0, 0.0, 0.0, 0.55))
+            .transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.14, 0.0),
+                Spring::smooth(0.12, 0.0),
+            )))
             .center()
             .child(card),
     )
@@ -389,6 +416,15 @@ pub fn reader_page_entry_overlay(session: &ReadingSession) -> Option<El> {
         .fill(Theme::PANEL_STRONG.alpha(0.95))
         .border(1.0, Theme::ACCENT.alpha(0.45))
         .shadow(14.0, 32.0, Theme::rgba(0.0, 0.0, 0.0, 0.70))
+        .transition(
+            Transition::offset(0.0, -10.0)
+                .combined(Transition::scale(0.97))
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    Spring::smooth(0.16, 0.0),
+                    Spring::smooth(0.12, 0.0),
+                )),
+        )
         .modal_tx(true, |s: &mut AppState, _tx| {
             if let Some(r) = &mut s.reading {
                 r.cancel_page_entry();
@@ -452,6 +488,10 @@ pub fn reader_page_entry_overlay(session: &ReadingSession) -> Option<El> {
             .key("page-entry-backdrop")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(Theme::rgba(0.0, 0.0, 0.0, 0.30))
+            .transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.14, 0.0),
+                Spring::smooth(0.12, 0.0),
+            )))
             .items_center()
             .pt(90.0)
             .child(pill),

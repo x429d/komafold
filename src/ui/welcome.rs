@@ -3,7 +3,10 @@ use crate::state::AppState;
 use crate::ui::theme::{
     Theme, icons, logo_mark, secondary_button, window_traffic_lights, wordmark,
 };
-use rune::{Align, Color, Cursor, Curve, Cx, Easing, El, col, el, icon, row, spacer, text};
+use rune::{
+    Align, Color, Cursor, Curve, Cx, Easing, El, Spring, SpringPair, Transition, col, el, icon,
+    row, spacer, text,
+};
 
 const FORMAT_BADGES: &[&str] = &[
     "CBZ", "CBR", "PDF", "WebP", "PNG", "JPEG", "AVIF", "HEIC", "JXL",
@@ -189,7 +192,12 @@ fn structure_explainer(s: &AppState) -> El {
                 ),
         );
 
-    let mut wrapper = col().w_full().items_center().gap(10.0).child(toggle);
+    let mut wrapper = col()
+        .w_full()
+        .items_center()
+        .gap(10.0)
+        .animate_layout()
+        .child(toggle);
     if s.show_structure {
         let tree_text = format!(
             "{}  ({})\n├── {} /\n│   ├── {} /\n│   │   └── {}\n│   └── Vol 02.cbz / .cbr / .pdf\n└── Standalone.cbz",
@@ -208,6 +216,12 @@ fn structure_explainer(s: &AppState) -> El {
                 .fill(Theme::PANEL)
                 .border(1.0, Theme::STROKE)
                 .gap(8.0)
+                .transition(
+                    Transition::offset(0.0, -8.0)
+                        .combined(Transition::scale(0.98))
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(Theme::SPRING, Spring::smooth(0.18, 0.0))),
+                )
                 .child(
                     text(tree_text)
                         .font(Theme::mono_font(11.0, 400.0).lh(17.5))
@@ -232,6 +246,14 @@ pub fn about_modal(s: &AppState) -> Option<El> {
         .fill(Theme::PANEL_STRONG)
         .border(1.0, Theme::STROKE_STRONG)
         .shadow(18.0, 44.0, Theme::rgba(0.0, 0.0, 0.0, 0.65))
+        .transition(
+            Transition::scale(0.96)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    Spring::smooth(0.18, 0.0),
+                    Spring::smooth(0.14, 0.0),
+                )),
+        )
         .modal_tx(true, |s: &mut AppState, _tx| s.about_open = false)
         .items_center()
         .gap(14.0)
@@ -260,6 +282,10 @@ pub fn about_modal(s: &AppState) -> Option<El> {
         el().key("about-backdrop")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(Theme::rgba(0.0, 0.0, 0.0, 0.52))
+            .transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.14, 0.0),
+                Spring::smooth(0.12, 0.0),
+            )))
             .center()
             .child(card),
     )
@@ -275,6 +301,14 @@ pub fn error_modal(s: &AppState) -> Option<El> {
         .fill(Theme::PANEL_STRONG)
         .border(1.0, Theme::STROKE_STRONG)
         .shadow(18.0, 44.0, Theme::rgba(0.0, 0.0, 0.0, 0.65))
+        .transition(
+            Transition::scale(0.96)
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    Spring::smooth(0.18, 0.0),
+                    Spring::smooth(0.14, 0.0),
+                )),
+        )
         .modal_tx(true, |s: &mut AppState, _tx| s.error_message = None)
         .gap(14.0)
         .child(
@@ -304,6 +338,10 @@ pub fn error_modal(s: &AppState) -> Option<El> {
         el().key("error-backdrop")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
             .fill(Theme::rgba(0.0, 0.0, 0.0, 0.52))
+            .transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.14, 0.0),
+                Spring::smooth(0.12, 0.0),
+            )))
             .center()
             .child(card),
     )

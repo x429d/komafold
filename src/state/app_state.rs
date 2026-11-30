@@ -57,6 +57,7 @@ pub struct AppState {
     pub card_submenu_chapters_open: bool,
     pub card_submenu_group_open: Option<usize>,
     pub hovered_manga_id: Option<String>,
+    pub hovered_continue_banner: bool,
     pub fallback_edit: TextEdit,
     pub reader_context_menu: Option<[f32; 2]>,
     pub window_size: [f32; 2],
@@ -116,6 +117,7 @@ impl AppState {
             card_submenu_chapters_open: false,
             card_submenu_group_open: None,
             hovered_manga_id: None,
+            hovered_continue_banner: false,
             fallback_edit: TextEdit::new(""),
             reader_context_menu: None,
             window_size: [1280.0, 820.0],
@@ -1282,7 +1284,15 @@ impl AppState {
         match outcome {
             Some(true) => self.reader_next_chapter(tx),
             Some(false) => self.reader_previous_chapter(tx),
-            None => {}
+            None => {
+                if self
+                    .reading
+                    .as_ref()
+                    .is_some_and(|r| r.last_turn_forward.is_some())
+                {
+                    tx.animated();
+                }
+            }
         }
     }
 
@@ -1356,6 +1366,7 @@ impl AppState {
             self.record_progress(&m, &c, p, done, tx);
         }
         let waker = self.waker.clone();
+        self.selected_manga_id = Some(new_manga.id.clone());
         if let Some(session) = &mut self.reading {
             session.switch_to(
                 new_manga.clone(),

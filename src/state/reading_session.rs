@@ -2,7 +2,9 @@ use crate::core::image_pipeline::{ImagePrefetcher, MetadataProbe, PageImageLoade
 use crate::core::localization::{LocKey, tf1};
 use crate::core::ordering::{ChapterIndex, IndexedChapter};
 use crate::core::persistence::AppPreferences;
-use crate::core::reader_logic::{PageLayoutCalculator, SpreadBuilder, WebtoonStripLayout};
+use crate::core::reader_logic::{
+    PageLayoutCalculator, ReaderScrollAxis, ReaderSideZone, SpreadBuilder, WebtoonStripLayout,
+};
 use crate::models::{
     ChapterItem, FitMode, LayoutMode, MangaItem, MangaProgress, PageRenderQuality, PageSlot,
     PageSource, ReaderSpread, ReadingDirection,
@@ -154,6 +156,7 @@ pub struct ReadingSession {
     pub spread_index: usize,
     pub current_page_index: usize,
     pub is_loading_chapter: bool,
+    pub last_turn_forward: Option<bool>,
 
     // Zoom & pan camera (single/spread & webtoon)
     pub zoom: f32,
@@ -169,11 +172,14 @@ pub struct ReadingSession {
 
     // Drag / swipe / wheel gesture accumulators
     pub drag_pan_start: [f32; 2],
+    pub is_dragging_pan: bool,
+    pub pointer_zone: ReaderSideZone,
     pub last_pointer_viewport: [f32; 2],
-    pub swipe_accum: f32,
-    pub swipe_fired: bool,
     pub wheel_accum: f32,
     pub wheel_fired: bool,
+    pub wheel_in_phased_gesture: bool,
+    pub wheel_gesture_axis: Option<ReaderScrollAxis>,
+    pub wheel_last_event: Option<Instant>,
     pub last_wheel_step: Option<Instant>,
 
     // Chrome & overlays
@@ -234,6 +240,7 @@ impl ReadingSession {
             spread_index: 0,
             current_page_index: 0,
             is_loading_chapter: true,
+            last_turn_forward: None,
             zoom: 1.0,
             pan: [0.0, 0.0],
             live_zoom: Live::new(1.0),
@@ -243,11 +250,14 @@ impl ReadingSession {
             last_tracked_scroll_y: 0.0,
             zoom_glide: None,
             drag_pan_start: [0.0, 0.0],
+            is_dragging_pan: false,
+            pointer_zone: ReaderSideZone::Middle,
             last_pointer_viewport: [640.0, 410.0],
-            swipe_accum: 0.0,
-            swipe_fired: false,
             wheel_accum: 0.0,
             wheel_fired: false,
+            wheel_in_phased_gesture: false,
+            wheel_gesture_axis: None,
+            wheel_last_event: None,
             last_wheel_step: None,
             chrome: ReaderChromeState::default(),
             toast: None,
@@ -274,6 +284,7 @@ impl ReadingSession {
         self.metadata_generation = self.metadata_generation.wrapping_add(1);
         let generation = self.metadata_generation;
         self.is_loading_chapter = true;
+        self.last_turn_forward = None;
         let pages = self.chapter.pages.clone();
         let sources: Vec<PageSource> = pages.iter().map(|p| p.source.clone()).collect();
         let (tx, rx) = mpsc::channel();
@@ -338,6 +349,7 @@ impl ReadingSession {
         {
             self.toast_deadline = None;
             if self.toast.take().is_some() {
+                tx.animated();
                 changed = true;
             }
         }
@@ -415,6 +427,7 @@ impl ReadingSession {
     }
 
     pub fn rebuild_spreads(&mut self, anchor_page: usize) {
+        self.last_turn_forward = None;
         self.spreads =
             SpreadBuilder::spreads(&self.page_slots, self.layout_mode, self.cover_page_offset);
         if self.spreads.is_empty() {
@@ -778,12 +791,30 @@ impl ReadingSession {
         let step = vh * 0.85;
         if forward && self.pan[1] > -max_y + 1.0 {
             let next_y = (self.pan[1] - step).max(-max_y);
-            self.set_camera(self.zoom, [self.pan[0], next_y]);
+            self.zoom_glide = Some(ZoomGlide {
+                start_time: tx.clock(),
+                duration: 0.20,
+                from_zoom: self.zoom,
+                to_zoom: self.zoom,
+                from_pan: self.pan,
+                to_pan: [self.pan[0], next_y],
+                anchor_viewport: [self.viewport_size[0] * 0.5, self.viewport_size[1] * 0.5],
+            });
+            tx.wake_after(Duration::ZERO);
             return true;
         }
         if !forward && self.pan[1] < max_y - 1.0 {
             let next_y = (self.pan[1] + step).min(max_y);
-            self.set_camera(self.zoom, [self.pan[0], next_y]);
+            self.zoom_glide = Some(ZoomGlide {
+                start_time: tx.clock(),
+                duration: 0.20,
+                from_zoom: self.zoom,
+                to_zoom: self.zoom,
+                from_pan: self.pan,
+                to_pan: [self.pan[0], next_y],
+                anchor_viewport: [self.viewport_size[0] * 0.5, self.viewport_size[1] * 0.5],
+            });
+            tx.wake_after(Duration::ZERO);
             return true;
         }
         false
@@ -893,6 +924,7 @@ impl ReadingSession {
             LayoutMode::Single | LayoutMode::Spread => {
                 if self.spread_index + 1 < self.spreads.len() {
                     self.reset_camera_instant();
+                    self.last_turn_forward = Some(true);
                     self.spread_index += 1;
                     self.sync_page_index_to_spread();
                     self.update_prefetch();
@@ -918,6 +950,7 @@ impl ReadingSession {
             LayoutMode::Single | LayoutMode::Spread => {
                 if self.spread_index > 0 {
                     self.reset_camera_instant();
+                    self.last_turn_forward = Some(false);
                     self.spread_index -= 1;
                     self.sync_page_index_to_spread();
                     self.update_prefetch();
@@ -951,6 +984,11 @@ impl ReadingSession {
                     .iter()
                     .position(|s| s.page_indices.contains(&target))
                 {
+                    if idx != self.spread_index {
+                        self.last_turn_forward = Some(idx > self.spread_index);
+                    } else {
+                        self.last_turn_forward = None;
+                    }
                     self.spread_index = idx;
                     self.sync_page_index_to_spread();
                     self.update_prefetch();
@@ -1026,6 +1064,13 @@ impl ReadingSession {
         self.spread_index = 0;
         self.current_page_index = 0;
         self.last_tracked_scroll_y = 0.0;
+        self.last_turn_forward = None;
+        self.is_dragging_pan = false;
+        self.wheel_accum = 0.0;
+        self.wheel_fired = false;
+        self.wheel_in_phased_gesture = false;
+        self.wheel_gesture_axis = None;
+        self.wheel_last_event = None;
         self.reset_camera_instant();
         self.is_loading_chapter = true;
         self.is_chapter_picker_visible = false;

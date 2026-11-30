@@ -5,13 +5,13 @@ use crate::state::AppState;
 use crate::state::reading_session::ReadingSession;
 use crate::ui::theme::{Theme, icons, window_traffic_lights};
 use rune::{
-    Align, Color, Cursor, Cx, Drag, El, Icon, Phase, PointerEvent, SurfaceFit, Tx, col, el, icon,
-    row, spacer, text,
+    Align, Color, Cursor, Cx, Drag, El, Icon, Phase, PointerEvent, Spring, SpringPair, SurfaceFit,
+    Transition, Tx, col, el, icon, row, spacer, text,
 };
 
 pub const SIDEBAR_WIDTH: f32 = 250.0;
 
-pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
+pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
     let is_full_screen = cx.is_full_screen();
     let insets = cx.chrome_insets();
     let header_h = if cfg!(target_os = "macos") {
@@ -38,7 +38,7 @@ pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>
         .pb(16.0)
         .gap(14.0)
         .child(top_row(session))
-        .child(chapter_row(session))
+        .child(chapter_row(s, session))
         .child(scrubber_section(session))
         .child(layout_section(session))
         .child(fit_section(session));
@@ -85,6 +85,8 @@ fn top_row(session: &ReadingSession) -> El {
                 .px(9.0)
                 .py(5.0)
                 .radius(8.0)
+                .press_scale(0.97)
+                .press_motion(Theme::SNAPPY, Theme::SNAPPY)
                 .fill(Theme::rgba(1.0, 1.0, 1.0, 0.06))
                 .hover(Theme::rgba(1.0, 1.0, 1.0, 0.11))
                 .border(1.0, Theme::STROKE)
@@ -99,6 +101,11 @@ fn top_row(session: &ReadingSession) -> El {
                             text(t(LocKey::Library))
                                 .font(Theme::ui_font(11.5, 600.0))
                                 .color(Theme::TEXT_PRIMARY),
+                        )
+                        .child(
+                            text("Esc")
+                                .font(Theme::mono_font(9.0, 600.0))
+                                .color(Theme::TEXT_TERTIARY),
                         ),
                 ),
         )
@@ -116,16 +123,13 @@ fn top_row(session: &ReadingSession) -> El {
         )
 }
 
-fn chapter_row(session: &ReadingSession) -> El {
-    let total_chapters = session.manga.chapters.len();
-    let current_idx = session
-        .manga
-        .chapters
-        .iter()
-        .position(|c| c.id == session.chapter.id)
-        .unwrap_or(0);
-    let can_prev = current_idx > 0;
-    let can_next = current_idx + 1 < total_chapters;
+fn chapter_row(s: &AppState, session: &ReadingSession) -> El {
+    let can_prev = s
+        .previous_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
+    let can_next = s
+        .next_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
 
     col().w_full().gap(6.0).child(
         row()
@@ -145,6 +149,8 @@ fn chapter_row(session: &ReadingSession) -> El {
                     .px(9.0)
                     .py(6.0)
                     .radius(8.0)
+                    .press_scale(0.98)
+                    .press_motion(Theme::SNAPPY, Theme::SNAPPY)
                     .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
                     .hover(Theme::rgba(1.0, 1.0, 1.0, 0.10))
                     .border(1.0, Theme::STROKE)
@@ -273,13 +279,22 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 .w((track_w * progress).max(4.0))
                 .h(4.0)
                 .radius(2.0)
-                .fill(Theme::ACCENT),
+                .linear_gradient(
+                    std::f32::consts::FRAC_PI_2,
+                    [(0.0, Theme::ACCENT_SOFT), (1.0, Theme::ACCENT)],
+                ),
         )
         .child(
             // Thumb
             el().absolute((track_w * progress - 6.0).clamp(0.0, track_w - 12.0), 5.0)
                 .size(12.0, 12.0)
                 .radius(6.0)
+                .scale(if session.scrubber_hovering || session.scrubber_dragging {
+                    1.22
+                } else {
+                    1.0
+                })
+                .scale_motion(Theme::SNAPPY)
                 .fill(Color::WHITE)
                 .shadow(2.0, 6.0, Theme::rgba(0.0, 0.0, 0.0, 0.45)),
         );
@@ -302,6 +317,7 @@ fn scrubber_section(session: &ReadingSession) -> El {
         };
 
         let preview_card = col()
+            .key("scrubber-preview-card")
             .absolute(left, -(card_h + 10.0))
             .w(card_w)
             .padding(4.0)
@@ -310,6 +326,11 @@ fn scrubber_section(session: &ReadingSession) -> El {
             .fill(Theme::PANEL_STRONG)
             .border(1.0, Theme::STROKE_STRONG)
             .shadow(8.0, 20.0, Theme::rgba(0.0, 0.0, 0.0, 0.65))
+            .transition(
+                Transition::scale(0.94)
+                    .combined(Transition::opacity())
+                    .springs(SpringPair::new(Theme::SNAPPY, Spring::smooth(0.12, 0.0))),
+            )
             .child(
                 el().w_full()
                     .h(card_h - 24.0)
@@ -421,53 +442,60 @@ fn layout_section(session: &ReadingSession) -> El {
             LayoutMode::Webtoon => (&icons::LAYOUT_WEBTOON, LocKey::LayoutWebtoon),
         };
         let label = t(key);
+        let mut seg = el()
+            .key(format!("mode-{:?}", mode))
+            .role("button")
+            .label(label)
+            .help(label)
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .grow(1.0)
+            .py(6.0)
+            .radius(6.0)
+            .center()
+            .hover(if active {
+                Color::TRANSPARENT
+            } else {
+                Theme::rgba(1.0, 1.0, 1.0, 0.05)
+            })
+            .on_press_tx(move |s: &mut AppState, tx| {
+                if let Some(r) = &mut s.reading {
+                    r.set_layout_mode(mode, &mut s.prefs, tx);
+                }
+            });
+        if active {
+            seg = seg.child(
+                el().key("reader-layout-pill")
+                    .matched("reader-layout-pill")
+                    .matched_in_place()
+                    .matched_motion(Theme::SNAPPY)
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(6.0)
+                    .fill(Theme::PANEL_STRONG),
+            );
+        }
         segs = segs.child(
-            el().key(format!("mode-{:?}", mode))
-                .role("button")
-                .label(label)
-                .help(label)
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .grow(1.0)
-                .py(6.0)
-                .radius(6.0)
-                .center()
-                .fill(if active {
-                    Theme::PANEL_STRONG
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if active {
-                    Color::TRANSPARENT
-                } else {
-                    Theme::rgba(1.0, 1.0, 1.0, 0.05)
-                })
-                .on_press_tx(move |s: &mut AppState, tx| {
-                    if let Some(r) = &mut s.reading {
-                        r.set_layout_mode(mode, &mut s.prefs, tx);
-                    }
-                })
-                .child(
-                    row()
-                        .gap(4.0)
-                        .items_center()
-                        .a11y_hidden()
-                        .child(icon(ic, 11.5).color(if active {
-                            Theme::ACCENT
-                        } else {
-                            Theme::TEXT_SECONDARY
-                        }))
-                        .child(
-                            text(label)
-                                .font(Theme::ui_font(10.5, if active { 600.0 } else { 500.0 }))
-                                .color(if active {
-                                    Theme::TEXT_PRIMARY
-                                } else {
-                                    Theme::TEXT_SECONDARY
-                                })
-                                .truncate(),
-                        ),
-                ),
+            seg.child(
+                row()
+                    .gap(4.0)
+                    .items_center()
+                    .a11y_hidden()
+                    .child(icon(ic, 11.5).color(if active {
+                        Theme::ACCENT
+                    } else {
+                        Theme::TEXT_SECONDARY
+                    }))
+                    .child(
+                        text(label)
+                            .font(Theme::ui_font(10.5, if active { 600.0 } else { 500.0 }))
+                            .color(if active {
+                                Theme::TEXT_PRIMARY
+                            } else {
+                                Theme::TEXT_SECONDARY
+                            })
+                            .truncate(),
+                    ),
+            ),
         );
     }
 
@@ -499,42 +527,49 @@ fn fit_section(session: &ReadingSession) -> El {
             FitMode::FitWidth => LocKey::FitWidth,
             FitMode::Original => LocKey::FitOriginal,
         });
+        let mut seg = el()
+            .key(format!("fit-{:?}", fit))
+            .role("button")
+            .label(full_label)
+            .help(t(LocKey::FitModeHelp))
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .grow(1.0)
+            .py(5.0)
+            .radius(6.0)
+            .center()
+            .hover(if active {
+                Color::TRANSPARENT
+            } else {
+                Theme::rgba(1.0, 1.0, 1.0, 0.05)
+            })
+            .on_press_tx(move |s: &mut AppState, tx| {
+                if let Some(r) = &mut s.reading {
+                    r.set_fit_mode(fit, &mut s.prefs, tx);
+                }
+            });
+        if active {
+            seg = seg.child(
+                el().key("reader-fit-pill")
+                    .matched("reader-fit-pill")
+                    .matched_in_place()
+                    .matched_motion(Theme::SNAPPY)
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(6.0)
+                    .fill(Theme::PANEL_STRONG),
+            );
+        }
         segs = segs.child(
-            el().key(format!("fit-{:?}", fit))
-                .role("button")
-                .label(full_label)
-                .help(t(LocKey::FitModeHelp))
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .grow(1.0)
-                .py(5.0)
-                .radius(6.0)
-                .center()
-                .fill(if active {
-                    Theme::PANEL_STRONG
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if active {
-                    Color::TRANSPARENT
-                } else {
-                    Theme::rgba(1.0, 1.0, 1.0, 0.05)
-                })
-                .on_press_tx(move |s: &mut AppState, tx| {
-                    if let Some(r) = &mut s.reading {
-                        r.set_fit_mode(fit, &mut s.prefs, tx);
-                    }
-                })
-                .child(
-                    text(label)
-                        .font(Theme::ui_font(11.0, if active { 600.0 } else { 500.0 }))
-                        .color(if active {
-                            Theme::TEXT_PRIMARY
-                        } else {
-                            Theme::TEXT_SECONDARY
-                        })
-                        .a11y_hidden(),
-                ),
+            seg.child(
+                text(label)
+                    .font(Theme::ui_font(11.0, if active { 600.0 } else { 500.0 }))
+                    .color(if active {
+                        Theme::TEXT_PRIMARY
+                    } else {
+                        Theme::TEXT_SECONDARY
+                    })
+                    .a11y_hidden(),
+            ),
         );
     }
 
@@ -741,6 +776,8 @@ fn small_icon_btn(
         b = b
             .focusable(true)
             .cursor(Cursor::Pointer)
+            .press_scale(0.94)
+            .press_motion(Theme::SNAPPY, Theme::SNAPPY)
             .hover(Theme::rgba(1.0, 1.0, 1.0, 0.11))
             .on_press_tx(on_press);
     }

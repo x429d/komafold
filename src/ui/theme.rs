@@ -100,9 +100,7 @@ impl Theme {
         a: 1.0,
     };
 
-    #[allow(dead_code)]
     pub const SPRING: Spring = Spring::new(0.36, 0.18);
-    #[allow(dead_code)]
     pub const SNAPPY: Spring = Spring::new(0.24, 0.14);
 
     #[inline]

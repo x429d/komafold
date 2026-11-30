@@ -19,8 +19,8 @@ use crate::ui::sidebar::sidebar_view;
 use crate::ui::theme::Theme;
 use crate::ui::welcome::{about_modal, error_modal, welcome_view};
 use rune::{
-    App, AppSpec, ColorScheme, Cx, El, HelpLook, Key, KeyEvent, MenuItem, PhysicalKeyCode,
-    Titlebar, Tx, el, row,
+    App, AppSpec, ColorScheme, Cx, Edge, El, HelpLook, Key, KeyEvent, MenuItem, PhysicalKeyCode,
+    Spring, SpringPair, Titlebar, Transition, Tx, el, row,
 };
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -155,17 +155,67 @@ fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let kit = Theme::kit();
     let mut overlays = Vec::new();
 
-    let body = if let Some(session) = &s.reading {
-        reader_view(s, session, cx, &kit, &mut overlays)
-    } else if s.collections.is_empty() {
-        welcome_view(s, cx, &mut overlays)
+    let is_reading = s.reading.is_some();
+    let mut body = el().key("mangla-body-stack").w_full().h_full();
+
+    if s.collections.is_empty() {
+        body = body.child(welcome_view(s, cx, &mut overlays).transition(
+            Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.25, 0.0),
+                Spring::smooth(0.20, 0.0),
+            )),
+        ));
     } else {
         let mut shell = row().key("library-shell").w_full().h_full();
         if !s.sidebar_collapsed {
-            shell = shell.child(sidebar_view(s, cx, &kit, &mut overlays));
+            shell = shell.child(
+                sidebar_view(s, cx, &kit, &mut overlays).transition(
+                    Transition::move_edge(Edge::Leading)
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(
+                            Spring::smooth(0.25, 0.0),
+                            Spring::smooth(0.20, 0.0),
+                        )),
+                ),
+            );
         }
-        shell.child(library_view(s, cx, &kit, &mut overlays))
-    };
+        shell = shell.child(
+            library_view(s, cx, &kit, &mut overlays)
+                .hold_landing_width()
+                .animate_layout(),
+        );
+        if is_reading {
+            shell = shell
+                .opacity(0.0)
+                .opacity_motion(Spring::smooth(0.24, 0.0))
+                .inert();
+        } else {
+            shell = shell.opacity(1.0).opacity_motion(Spring::smooth(0.24, 0.0));
+        }
+        body = body.child(
+            shell.transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.25, 0.0),
+                Spring::smooth(0.20, 0.0),
+            ))),
+        );
+    }
+
+    if let Some(session) = &s.reading {
+        let reader_tr = Transition::asymmetric(
+            Transition::scale(1.012).combined(Transition::opacity()),
+            Transition::opacity(),
+        )
+        .springs(SpringPair::new(
+            Spring::smooth(0.28, 0.0),
+            Spring::smooth(0.22, 0.0),
+        ));
+        body = body.child(
+            el().key("reader-shell")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .transition(reader_tr)
+                .child(reader_view(s, session, cx, &kit, &mut overlays)),
+        );
+    }
 
     if let Some(about) = about_modal(s) {
         overlays.push(about);
