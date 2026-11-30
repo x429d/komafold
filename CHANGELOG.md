@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-01
+
 ### Changed
 
 - Rewrote Mangla in Rust (edition 2024) with the GPU-rendered Rune UI framework, preserving all existing library, reader, archive, PDF, localization, and persistence features.
 - Added cross-platform support for Windows (`%LOCALAPPDATA%\Mangla`, `hayro` PDF rendering, `tar.exe`/`unrar`/`7z` CBR extraction) and Linux (XDG directories, `hayro`, `.tar.gz` and Flatpak packaging).
 - Enabled Fit Height (`H`), Fit Width (`W`), and Original (`O`) modes plus anchored zoom/pan in Webtoon mode.
+- Restored SwiftUI-matched animations and interaction feel across the app: fast directional `0.16s` page-turn transitions, smooth spring sidebar/overlay/card transitions, sliding segmented control pills, and cursor zone feedback.
+
+### Fixed
+
+- Trackpad two-finger swipes no longer trigger multiple page turns from post-lift momentum or long gestures.
+- The reader sidebar's previous/next buttons and end-of-chapter pill now navigate across mangas in the collection even for single-chapter titles.
 
 ## [1.3.1] - 2026-11-28
 
