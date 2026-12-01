@@ -10,8 +10,8 @@ use crate::ui::theme::{
     thumbnail_image, title_placeholder, window_traffic_lights,
 };
 use rune::{
-    Align, Color, Cursor, Curve, Cx, Easing, El, PointerPress, ScrollSpec, Spring, SpringPair,
-    SurfaceFit, Transition, Tx, col, el, icon, row, spacer, text,
+    Align, Color, Cursor, Curve, Cx, Easing, El, PointerPress, ScrollPos, ScrollSpec, Spring,
+    SpringPair, SurfaceFit, Transition, Tx, col, el, icon, row, spacer, text,
 };
 use rune_kit::{Kit, Menu, MenuEntry, MenuItem, scroll_bar};
 
@@ -308,12 +308,16 @@ fn library_grid_content(s: &AppState, kit: &Kit, overlays: &mut Vec<El>) -> El {
         content = content.child(pagination_bar(s));
     }
 
+    let scroll_live = s.library_scroll.clone();
     let viewport = col()
         .key("library-viewport")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
+        .on_scroll_offset(move |pos: ScrollPos| {
+            scroll_live.set(pos.offset);
+        })
         .child(content);
 
     scroll_bar(kit, "library-scroll-area", "library-scroll", viewport)
@@ -561,8 +565,7 @@ fn manga_grid_card(s: &AppState, manga: &MangaItem, kit: &Kit, overlays: &mut Ve
                         .py(7.0)
                         .gap(6.0)
                         .radius(999.0)
-                        .backdrop_blur(14.0)
-                        .fill(Theme::PANEL_STRONG.alpha(0.86))
+                        .fill(Theme::PANEL_STRONG.alpha(0.92))
                         .border(1.0, Theme::rgba(1.0, 1.0, 1.0, 0.22))
                         .items_center()
                         .child(icon(&icons::BOOK_FILL, 10.5).color(Color::WHITE))

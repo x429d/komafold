@@ -38,8 +38,8 @@ pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>)
         .pb(16.0)
         .gap(14.0)
         .child(top_row(session))
-        .child(chapter_row(s, session))
-        .child(scrubber_section(session))
+        .child(chapter_row(session))
+        .child(scrubber_section(s, session))
         .child(layout_section(session))
         .child(fit_section(session));
 
@@ -56,6 +56,7 @@ pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>)
         .fill(Theme::BACKGROUND_DEEP)
         .border_sides([0.0, 1.0, 0.0, 0.0], Theme::STROKE)
         .shadow(8.0, 22.0, Theme::rgba(0.0, 0.0, 0.0, 0.48))
+        .cache()
         .on_hover_change(|s: &mut AppState, hovering, tx| {
             let mut visibility_changed = false;
             if let Some(r) = &mut s.reading {
@@ -90,7 +91,7 @@ fn top_row(session: &ReadingSession) -> El {
                 .fill(Theme::rgba(1.0, 1.0, 1.0, 0.06))
                 .hover(Theme::rgba(1.0, 1.0, 1.0, 0.11))
                 .border(1.0, Theme::STROKE)
-                .on_press(|s: &mut AppState| s.close_reader())
+                .on_press_tx(|s: &mut AppState, tx| s.close_reader_tx(tx))
                 .child(
                     row()
                         .gap(5.0)
@@ -123,80 +124,50 @@ fn top_row(session: &ReadingSession) -> El {
         )
 }
 
-fn chapter_row(s: &AppState, session: &ReadingSession) -> El {
-    let can_prev = s
-        .previous_reading_target(&session.manga.id, &session.chapter.id)
-        .is_some();
-    let can_next = s
-        .next_reading_target(&session.manga.id, &session.chapter.id)
-        .is_some();
-
-    col().w_full().gap(6.0).child(
-        row()
-            .w_full()
-            .gap(6.0)
-            .items_center()
-            .child(
-                el().key("sidebar-chapter-picker")
-                    .role("button")
-                    .label(t(LocKey::ChapterPickerHelp))
-                    .help(t(LocKey::ChapterPickerHelp))
-                    .focusable(true)
-                    .cursor(Cursor::Pointer)
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .px(9.0)
-                    .py(6.0)
-                    .radius(8.0)
-                    .press_scale(0.98)
-                    .press_motion(Theme::SNAPPY, Theme::SNAPPY)
-                    .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
-                    .hover(Theme::rgba(1.0, 1.0, 1.0, 0.10))
-                    .border(1.0, Theme::STROKE)
-                    .on_press_tx(|s: &mut AppState, tx| {
-                        if let Some(r) = &mut s.reading {
-                            r.toggle_chapter_picker(tx);
-                        }
-                    })
-                    .child(
-                        row()
-                            .w_full()
-                            .items_center()
-                            .gap(6.0)
-                            .a11y_hidden()
-                            .child(
-                                text(session.chapter.title.clone())
-                                    .key("reader-sidebar-chapter-title")
-                                    .font(Theme::ui_font(12.5, 600.0))
-                                    .color(Theme::TEXT_PRIMARY)
-                                    .truncate()
-                                    .grow(1.0)
-                                    .shrink()
-                                    .min_w(0.0)
-                                    .help_when_truncated(session.chapter.title.clone()),
-                            )
-                            .child(icon(&icons::CHEVRON_UP_DOWN, 11.0).color(Theme::TEXT_TERTIARY)),
-                    ),
-            )
-            .child(small_icon_btn(
-                "sidebar-prev-ch",
-                &icons::BACKWARD_END,
-                t(LocKey::PreviousChapterHelp),
-                can_prev,
-                |s, tx| s.reader_previous_chapter(tx),
-            ))
-            .child(small_icon_btn(
-                "sidebar-next-ch",
-                &icons::FORWARD_END,
-                t(LocKey::NextChapterHelp),
-                can_next,
-                |s, tx| s.reader_next_chapter(tx),
-            )),
-    )
+fn chapter_row(session: &ReadingSession) -> El {
+    el().key("sidebar-chapter-picker")
+        .role("button")
+        .label(t(LocKey::ChapterPickerHelp))
+        .help(t(LocKey::ChapterPickerHelp))
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .w_full()
+        .min_w(0.0)
+        .px(9.0)
+        .py(6.0)
+        .radius(8.0)
+        .press_scale(0.98)
+        .press_motion(Theme::SNAPPY, Theme::SNAPPY)
+        .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
+        .hover(Theme::rgba(1.0, 1.0, 1.0, 0.10))
+        .border(1.0, Theme::STROKE)
+        .on_press_tx(|s: &mut AppState, tx| {
+            if let Some(r) = &mut s.reading {
+                r.toggle_chapter_picker(tx);
+            }
+        })
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(6.0)
+                .a11y_hidden()
+                .child(
+                    text(session.chapter.title.clone())
+                        .key("reader-sidebar-chapter-title")
+                        .font(Theme::ui_font(12.5, 600.0))
+                        .color(Theme::TEXT_PRIMARY)
+                        .truncate()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .help_when_truncated(session.chapter.title.clone()),
+                )
+                .child(icon(&icons::CHEVRON_UP_DOWN, 11.0).color(Theme::TEXT_TERTIARY)),
+        )
 }
 
-fn scrubber_section(session: &ReadingSession) -> El {
+fn scrubber_section(s: &AppState, session: &ReadingSession) -> El {
     let total = session.total_pages();
     let current = session.current_page_index;
     let max_idx = total.saturating_sub(1).max(1) as f32;
@@ -358,10 +329,24 @@ fn scrubber_section(session: &ReadingSession) -> El {
         session.spread_index + 1 < session.spreads.len()
     };
 
+    let can_prev_ch = s
+        .previous_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
+    let can_next_ch = s
+        .next_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
+
     let nav_row = row()
         .w_full()
         .items_center()
-        .gap(6.0)
+        .gap(5.0)
+        .child(small_icon_btn(
+            "sidebar-prev-ch",
+            &icons::BACKWARD_END,
+            t(LocKey::PreviousChapterHelp),
+            can_prev_ch,
+            |s, tx| s.reader_previous_chapter(tx),
+        ))
         .child(small_icon_btn(
             "sidebar-left-nav",
             &icons::CHEVRON_LEFT,
@@ -383,6 +368,8 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 .focusable(true)
                 .cursor(Cursor::Pointer)
                 .grow(1.0)
+                .shrink()
+                .min_w(0.0)
                 .py(4.0)
                 .radius(6.0)
                 .hover(Theme::rgba(1.0, 1.0, 1.0, 0.06))
@@ -393,10 +380,11 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 })
                 .child(
                     text(session.current_page_label())
-                        .font(Theme::mono_font(11.5, 600.0))
+                        .font(Theme::mono_font(10.5, 600.0))
                         .color(Theme::TEXT_PRIMARY)
                         .w_full()
-                        .align(Align::Center),
+                        .align(Align::Center)
+                        .truncate(),
                 ),
         )
         .child(small_icon_btn(
@@ -411,6 +399,13 @@ fn scrubber_section(session: &ReadingSession) -> El {
             move |s, tx| {
                 s.reader_step(!is_rtl, tx);
             },
+        ))
+        .child(small_icon_btn(
+            "sidebar-next-ch",
+            &icons::FORWARD_END,
+            t(LocKey::NextChapterHelp),
+            can_next_ch,
+            |s, tx| s.reader_next_chapter(tx),
         ));
 
     col()

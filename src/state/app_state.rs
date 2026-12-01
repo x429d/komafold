@@ -61,6 +61,7 @@ pub struct AppState {
     pub fallback_edit: TextEdit,
     pub reader_context_menu: Option<[f32; 2]>,
     pub window_size: [f32; 2],
+    pub library_scroll: rune::Live<[f32; 2]>,
 
     // Concurrency & background services
     pub waker: Option<Waker>,
@@ -121,6 +122,7 @@ impl AppState {
             fallback_edit: TextEdit::new(""),
             reader_context_menu: None,
             window_size: [1280.0, 820.0],
+            library_scroll: rune::Live::new([0.0, 0.0]),
             waker: None,
             scan_generation: Arc::new(ScanGeneration::new()),
             scan_tx,
@@ -526,6 +528,7 @@ impl AppState {
         self.search_edit.clear();
         self.filter = LibraryFilter::All;
         self.library_page = 0;
+        self.library_scroll.snap([0.0, 0.0]);
         self.selected_manga_id = None;
         self.close_menus();
         self.save_now();
@@ -704,6 +707,7 @@ impl AppState {
         if self.filter != filter {
             self.filter = filter;
             self.library_page = 0;
+            self.library_scroll.snap([0.0, 0.0]);
             self.selected_manga_id = None;
         }
     }
@@ -717,6 +721,7 @@ impl AppState {
         }
         self.prefs.save();
         self.library_page = 0;
+        self.library_scroll.snap([0.0, 0.0]);
         self.selected_manga_id = None;
     }
 
@@ -817,6 +822,7 @@ impl AppState {
     pub fn next_page(&mut self) {
         if self.current_page() + 1 < self.page_count() {
             self.library_page = self.current_page() + 1;
+            self.library_scroll.snap([0.0, 0.0]);
             self.selected_manga_id = None;
         }
     }
@@ -824,6 +830,7 @@ impl AppState {
     pub fn previous_page(&mut self) {
         if self.current_page() > 0 {
             self.library_page = self.current_page() - 1;
+            self.library_scroll.snap([0.0, 0.0]);
             self.selected_manga_id = None;
         }
     }
@@ -1219,6 +1226,14 @@ impl AppState {
         ImagePrefetcher::shared().release_memory();
     }
 
+    pub fn close_reader_tx(&mut self, tx: &mut Tx) {
+        self.close_reader();
+        let scroll = self.library_scroll.get();
+        if scroll[1] > 0.5 || scroll[0] > 0.5 {
+            tx.scroll_to_instant("library-viewport", scroll[0], scroll[1]);
+        }
+    }
+
     #[allow(dead_code)]
     pub fn continue_reading(&mut self) {
         if let Some((manga, chapter, page)) = self.continue_target() {
@@ -1274,6 +1289,35 @@ impl AppState {
         None
     }
 
+    pub fn can_step_in_reader(&self, forward: bool) -> bool {
+        let Some(r) = self.reading.as_ref() else {
+            return false;
+        };
+        if forward {
+            if r.layout_mode == crate::models::LayoutMode::Webtoon {
+                r.current_page_index + 1 < r.page_slots.len()
+                    || self
+                        .next_reading_target(&r.manga.id, &r.chapter.id)
+                        .is_some()
+            } else {
+                r.spread_index + 1 < r.spreads.len()
+                    || self
+                        .next_reading_target(&r.manga.id, &r.chapter.id)
+                        .is_some()
+            }
+        } else if r.layout_mode == crate::models::LayoutMode::Webtoon {
+            r.current_page_index > 0
+                || self
+                    .previous_reading_target(&r.manga.id, &r.chapter.id)
+                    .is_some()
+        } else {
+            r.spread_index > 0
+                || self
+                    .previous_reading_target(&r.manga.id, &r.chapter.id)
+                    .is_some()
+        }
+    }
+
     pub fn reader_step(&mut self, forward: bool, tx: &mut Tx) {
         let outcome = {
             let Some(r) = &mut self.reading else {
@@ -1282,8 +1326,8 @@ impl AppState {
             if forward { r.next(tx) } else { r.previous(tx) }
         };
         match outcome {
-            Some(true) => self.reader_next_chapter(tx),
-            Some(false) => self.reader_previous_chapter(tx),
+            Some(true) => self.reader_step_next_chapter(tx),
+            Some(false) => self.reader_step_previous_chapter(tx),
             None => {
                 if self
                     .reading
@@ -1312,7 +1356,7 @@ impl AppState {
         }
     }
 
-    pub fn reader_next_chapter(&mut self, tx: &mut Tx) {
+    fn reader_step_next_chapter(&mut self, tx: &mut Tx) {
         let Some(session) = self.reading.as_ref() else {
             return;
         };
@@ -1326,7 +1370,7 @@ impl AppState {
         self.switch_reader_chapter(next_manga, next_chapter, 0, tx);
     }
 
-    pub fn reader_previous_chapter(&mut self, tx: &mut Tx) {
+    fn reader_step_previous_chapter(&mut self, tx: &mut Tx) {
         let Some(session) = self.reading.as_ref() else {
             return;
         };
@@ -1339,6 +1383,55 @@ impl AppState {
         };
         let start_page = prev_chapter.page_count().saturating_sub(1);
         self.switch_reader_chapter(prev_manga, prev_chapter, start_page, tx);
+    }
+
+    pub fn reader_next_chapter(&mut self, tx: &mut Tx) {
+        let Some(session) = self.reading.as_ref() else {
+            return;
+        };
+        let current_manga_id = session.manga.id.clone();
+        let target = self.next_reading_target(&current_manga_id, &session.chapter.id);
+        let Some((next_manga, next_chapter)) = target else {
+            if let Some(s) = &mut self.reading {
+                s.show_toast(crate::core::localization::t(LocKey::ToastLastChapter), tx);
+            }
+            return;
+        };
+        if next_manga.id != current_manga_id {
+            let resume_ch = self
+                .resume_chapter(&next_manga)
+                .cloned()
+                .unwrap_or(next_chapter);
+            let resume_pg = self.resume_page(&next_manga, &resume_ch);
+            self.switch_reader_chapter(next_manga, resume_ch, resume_pg, tx);
+        } else {
+            self.switch_reader_chapter(next_manga, next_chapter, 0, tx);
+        }
+    }
+
+    pub fn reader_previous_chapter(&mut self, tx: &mut Tx) {
+        let Some(session) = self.reading.as_ref() else {
+            return;
+        };
+        let current_manga_id = session.manga.id.clone();
+        let target = self.previous_reading_target(&current_manga_id, &session.chapter.id);
+        let Some((prev_manga, prev_chapter)) = target else {
+            if let Some(s) = &mut self.reading {
+                s.show_toast(crate::core::localization::t(LocKey::ToastFirstChapter), tx);
+            }
+            return;
+        };
+        if prev_manga.id != current_manga_id {
+            let resume_ch = self
+                .resume_chapter(&prev_manga)
+                .cloned()
+                .unwrap_or(prev_chapter);
+            let resume_pg = self.resume_page(&prev_manga, &resume_ch);
+            self.switch_reader_chapter(prev_manga, resume_ch, resume_pg, tx);
+        } else {
+            let resume_pg = self.resume_page(&prev_manga, &prev_chapter);
+            self.switch_reader_chapter(prev_manga, prev_chapter, resume_pg, tx);
+        }
     }
 
     pub fn reader_open_chapter(&mut self, chapter: ChapterItem, tx: &mut Tx) {
