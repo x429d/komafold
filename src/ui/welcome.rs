@@ -45,7 +45,7 @@ pub fn welcome_view(s: &AppState, cx: &Cx<AppState>, overlay_layer: &mut Vec<El>
                 .items_center()
                 .gap(8.0)
                 .child(
-                    text("MANGLA")
+                    text("KOMAFOLD")
                         .font(Theme::rounded_font(20.0, 700.0).tracking(6.0))
                         .color(Theme::TEXT_PRIMARY),
                 )

@@ -52,7 +52,7 @@ jobs:
 
       - name: Build app bundle
         env:
-          MANGLA_BUILD_NUMBER: ${{ github.run_number }}
+          KOMAFOLD_BUILD_NUMBER: ${{ github.run_number }}
         run: Scripts/build-app.sh release
 
       - name: Package app
@@ -61,9 +61,9 @@ jobs:
       - name: Upload app artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mangla-app
+          name: komafold-app
           path: |
-            dist/Mangla-*.zip
+            dist/Komafold-*.zip
             dist/*.sha256
           retention-days: 14
 
@@ -114,13 +114,13 @@ jobs:
         shell: bash
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
-          PKG="Mangla-$VERSION-linux-x86_64"
+          PKG="Komafold-$VERSION-linux-x86_64"
           mkdir -p dist "$PKG"
-          cp target/release/mangla "$PKG/mangla"
-          cp packaging/linux/com.mangla.reader.desktop "$PKG/"
-          cp packaging/linux/com.mangla.reader.metainfo.xml "$PKG/"
-          cp packaging/linux/com.mangla.reader.png "$PKG/"
-          chmod +x "$PKG/mangla"
+          cp target/release/komafold "$PKG/komafold"
+          cp packaging/linux/com.komafold.reader.desktop "$PKG/"
+          cp packaging/linux/com.komafold.reader.metainfo.xml "$PKG/"
+          cp packaging/linux/com.komafold.reader.png "$PKG/"
+          chmod +x "$PKG/komafold"
           tar -czf "dist/$PKG.tar.gz" "$PKG"
           (cd dist && sha256sum "$PKG.tar.gz" > "$PKG.tar.gz.sha256")
           rm -rf "$PKG"
@@ -136,10 +136,10 @@ jobs:
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mangla-linux
+          name: komafold-linux
           path: |
-            dist/Mangla-*-linux-x86_64.tar.gz
-            dist/Mangla-*-linux-x86_64.flatpak
+            dist/Komafold-*-linux-x86_64.tar.gz
+            dist/Komafold-*-linux-x86_64.flatpak
             dist/*.sha256
           retention-days: 14
 
@@ -182,9 +182,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content -Raw VERSION).Trim()
-          $pkg = "Mangla-$version-windows-x86_64"
+          $pkg = "Komafold-$version-windows-x86_64"
           New-Item -ItemType Directory -Force -Path dist, $pkg | Out-Null
-          Copy-Item target\release\mangla.exe "$pkg\mangla.exe"
+          Copy-Item target\release\komafold.exe "$pkg\komafold.exe"
           Compress-Archive -Path "$pkg" -DestinationPath "dist\$pkg.zip" -Force
           $hash = (Get-FileHash "dist\$pkg.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  $pkg.zip" | Out-File -Encoding ascii "dist\$pkg.zip.sha256"
@@ -193,9 +193,9 @@ jobs:
       - name: Upload Windows artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mangla-windows
+          name: komafold-windows
           path: |
-            dist/Mangla-*-windows-x86_64.zip
+            dist/Komafold-*-windows-x86_64.zip
             dist/*.sha256
           retention-days: 14
 

@@ -45,7 +45,7 @@ impl AppLanguage {
     }
 
     pub fn system() -> Self {
-        if let Ok(override_val) = std::env::var("MANGLA_LANGUAGE")
+        if let Ok(override_val) = std::env::var("KOMAFOLD_LANGUAGE")
             && let Some(lang) = Self::from_code(&override_val)
         {
             return lang;
@@ -648,11 +648,11 @@ impl LocKey {
             Self::ResetZoom => "Reset Zoom",
             Self::BackToLibrary => "Back to Library",
             Self::OpenControls => "Controls…",
-            Self::MenuAbout => "About Mangla",
-            Self::MenuHide => "Hide Mangla",
+            Self::MenuAbout => "About Komafold",
+            Self::MenuHide => "Hide Komafold",
             Self::MenuHideOthers => "Hide Others",
             Self::MenuShowAll => "Show All",
-            Self::MenuQuit => "Quit Mangla",
+            Self::MenuQuit => "Quit Komafold",
             Self::MenuFile => "File",
             Self::MenuAddCollection => "Add Collection…",
             Self::MenuCloseReader => "Close Reader",
@@ -967,11 +967,11 @@ impl LocKey {
             Self::ResetZoom => "Сбросить масштаб",
             Self::BackToLibrary => "В библиотеку",
             Self::OpenControls => "Управление…",
-            Self::MenuAbout => "О Mangla",
-            Self::MenuHide => "Скрыть Mangla",
+            Self::MenuAbout => "О Komafold",
+            Self::MenuHide => "Скрыть Komafold",
             Self::MenuHideOthers => "Скрыть остальные",
             Self::MenuShowAll => "Показать все",
-            Self::MenuQuit => "Завершить Mangla",
+            Self::MenuQuit => "Завершить Komafold",
             Self::MenuFile => "Файл",
             Self::MenuAddCollection => "Добавить коллекцию…",
             Self::MenuCloseReader => "Закрыть читалку",

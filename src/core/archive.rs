@@ -638,7 +638,7 @@ pub struct ArchiveStore {
 }
 
 impl ArchiveStore {
-    const READY_MARKER: &'static str = ".mangla-ready";
+    const READY_MARKER: &'static str = ".komafold-ready";
     const MAX_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
     const MAX_CACHE_AGE: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 
@@ -811,22 +811,22 @@ impl ArchiveStore {
         #[cfg(target_os = "macos")]
         {
             let home = std::env::var_os("HOME")?;
-            Some(PathBuf::from(home).join("Library/Caches/Mangla/Archives"))
+            Some(PathBuf::from(home).join("Library/Caches/Komafold/Archives"))
         }
         #[cfg(target_os = "windows")]
         {
             let base = std::env::var_os("LOCALAPPDATA")
-                .map(|p| PathBuf::from(p).join("Mangla").join("Cache"))
+                .map(|p| PathBuf::from(p).join("Komafold").join("Cache"))
                 .or_else(|| {
                     std::env::var_os("USERPROFILE").map(|h| {
                         PathBuf::from(h)
                             .join("AppData")
                             .join("Local")
-                            .join("Mangla")
+                            .join("Komafold")
                             .join("Cache")
                     })
                 })
-                .unwrap_or_else(|| std::env::temp_dir().join("Mangla"));
+                .unwrap_or_else(|| std::env::temp_dir().join("Komafold"));
             Some(base.join("Archives"))
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -836,7 +836,7 @@ impl ArchiveStore {
                 .filter(|p| !p.as_os_str().is_empty())
                 .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
                 .unwrap_or_else(std::env::temp_dir);
-            Some(base.join("mangla").join("archives"))
+            Some(base.join("komafold").join("archives"))
         }
     }
 

@@ -1,10 +1,10 @@
 # AGENTS.md
 
-Instructions for AI coding agents working on Mangla.
+Instructions for AI coding agents working on Komafold.
 
 ## Project
 
-Mangla is a native, offline, GPU-rendered manga reader written in Rust (edition 2024) with [Rune](https://github.com/anomalyco/rune). It targets macOS 15+, Windows 10/11, and Linux, makes no network requests, and must never write into a user's manga folders.
+Komafold is a native, offline, GPU-rendered manga reader written in Rust (edition 2024) with [Rune](https://github.com/anomalyco/rune). It targets macOS 15+, Windows 10/11, and Linux, makes no network requests, and must never write into a user's manga folders.
 
 Read `README.md` for the product surface and `CONTRIBUTING.md` for the human contribution workflow. This file adds the constraints that are easy for an agent to miss.
 
@@ -16,7 +16,7 @@ Read `README.md` for the product surface and `CONTRIBUTING.md` for the human con
 - `src/state/` — `AppState` (collections, scanning, progress, persistence) and `ReadingSession` (one open reading session).
 - `src/ui/` — declarative Rune UI (`theme`, `welcome`, `sidebar`, `library`, `reader`, `reader_sidebar`, `reader_overlays`).
 - `src/tests.rs` — unit, integration, E2E, and headless Rune `Runtime` UI tests.
-- `packaging/` — Linux `.desktop`, AppStream metainfo, icon, and Flatpak manifest (`packaging/flatpak/com.mangla.reader.yml`).
+- `packaging/` — Linux `.desktop`, AppStream metainfo, icon, and Flatpak manifest (`packaging/flatpak/com.komafold.reader.yml`).
 - `Scripts/` — macOS app assembly, packaging, release notes, publishing, and icon generation.
 - `.github/workflows/ci.yml` — CI (macOS, Linux, Windows + Flatpak) and automatic releases.
 
@@ -39,7 +39,7 @@ To build the macOS app bundle or release assets:
 ./Scripts/package-app.sh
 ```
 
-The version comes only from `VERSION`; do not hard-code a version in source or scripts. `MANGLA_BUILD_NUMBER` overrides `CFBundleVersion` for CI.
+The version comes only from `VERSION`; do not hard-code a version in source or scripts. `KOMAFOLD_BUILD_NUMBER` overrides `CFBundleVersion` for CI.
 
 ## Code rules
 
@@ -84,7 +84,7 @@ The version comes only from `VERSION`; do not hard-code a version in source or s
 - ZIP (`.cbz`/`.zip`) is read in-process with `zip`; stored and deflate entries are supported. RAR (`.cbr`/`.rar`) goes through `bsdtar` (or `unrar`/`7z` fallback on Windows/Linux) and never through a shell: pass arguments as an array.
 - Archive format is detected from magic bytes, not from the extension.
 - Scanning must never extract an archive. Archive listings are cached by path, size, and modification date; batch RAR extraction happens only when a chapter opens.
-- RAR extraction goes to the platform cache directory (`~/Library/Caches/Mangla/Archives/` on macOS, `%LOCALAPPDATA%\Mangla\Cache\Archives` on Windows, `$XDG_CACHE_HOME/mangla/archives` on Linux), keyed by a hash of the archive identity, with a `.mangla-ready` marker, a 2 GB cap, and a 14-day age cap. Never write extracted pages into a collection folder.
+- RAR extraction goes to the platform cache directory (`~/Library/Caches/Komafold/Archives/` on macOS, `%LOCALAPPDATA%\Komafold\Cache\Archives` on Windows, `$XDG_CACHE_HOME/komafold/archives` on Linux), keyed by a hash of the archive identity, with a `.komafold-ready` marker, a 2 GB cap, and a 14-day age cap. Never write extracted pages into a collection folder.
 - Archive entry paths are untrusted: reject absolute paths, `..` components, hidden components, and `__MACOSX`. Remove extracted symlinks before publishing the cache.
 - PDF pages are rasterized with CoreGraphics on macOS and `hayro` on Windows/Linux at ~2x page size, plus a sharper re-render on strong zoom (`zoom >= 2.2`). Page counts and aspect ratios come from the page box, not from rendering.
 
@@ -94,5 +94,5 @@ The version comes only from `VERSION`; do not hard-code a version in source or s
 - Use Conventional Commits and one concern per commit.
 - Merging to `master` runs CI. If `v<VERSION>` does not exist, CI creates a stable release; otherwise it replaces the rolling `nightly` prerelease.
 - Do not tag, publish, or change repository visibility without explicit maintainer approval.
-- Do not commit `target/`, `Mangla.app/`, `dist/`, `.review/`, personal paths, secrets, or private library screenshots.
+- Do not commit `target/`, `Komafold.app/`, `dist/`, `.review/`, personal paths, secrets, or private library screenshots.
 - Keep release notes in `CHANGELOG.md` under the matching version heading; CI extracts them with `Scripts/release-notes.sh`.

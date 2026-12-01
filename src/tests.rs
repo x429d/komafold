@@ -160,7 +160,7 @@ fn localization_language_resolution_and_plurals() {
 
 #[test]
 fn scanner_natural_sort_and_layouts() {
-    let dir = TempDir::new("mangla-scan");
+    let dir = TempDir::new("komafold-scan");
     let manga = dir.path().join("Berserk");
     fs::create_dir_all(&manga).unwrap();
     for name in ["20.webp", "1.webp", "10.jpg", "2.webp", "3.jpg"] {
@@ -177,7 +177,7 @@ fn scanner_natural_sort_and_layouts() {
 
 #[test]
 fn scanner_root_cover_does_not_swallow_chapters_and_deep_nesting_works() {
-    let dir = TempDir::new("mangla-deep");
+    let dir = TempDir::new("komafold-deep");
     let manga = dir.path().join("Blue Period");
     fs::create_dir_all(&manga).unwrap();
     fs::write(manga.join("cover.jpg"), b"x").unwrap();
@@ -214,7 +214,7 @@ fn scanner_root_cover_does_not_swallow_chapters_and_deep_nesting_works() {
 
 #[test]
 fn scanner_project_root_can_be_a_manga_and_loose_cbz_is_scanned() {
-    let dir = TempDir::new("mangla-root-manga");
+    let dir = TempDir::new("komafold-root-manga");
     for i in 1..=3 {
         fs::write(dir.path().join(format!("{i}.png")), b"x").unwrap();
     }
@@ -222,7 +222,7 @@ fn scanner_project_root_can_be_a_manga_and_loose_cbz_is_scanned() {
     assert_eq!(snap.mangas.len(), 1);
     assert_eq!(snap.mangas[0].page_count(), 3);
 
-    let arc_dir = TempDir::new("mangla-arc-col");
+    let arc_dir = TempDir::new("komafold-arc-col");
     let page = png_bytes(4, 6);
     let zip_data = build_zip(&[("10.png", &page, false), ("2.png", &page, true)]);
     fs::write(arc_dir.path().join("Akira.cbz"), zip_data).unwrap();
@@ -239,11 +239,11 @@ fn scanner_project_root_can_be_a_manga_and_loose_cbz_is_scanned() {
 
 #[test]
 fn scanner_missing_root_and_file_root_return_expected_errors() {
-    let missing = PathBuf::from(format!("/tmp/mangla-nonexistent-{}", Uuid::new_v4()));
+    let missing = PathBuf::from(format!("/tmp/komafold-nonexistent-{}", Uuid::new_v4()));
     let err = LibraryScanner::scan(&missing).unwrap_err();
     assert!(matches!(err, LibraryScanError::Unreadable(_)));
 
-    let dir = TempDir::new("mangla-file-root");
+    let dir = TempDir::new("komafold-file-root");
     let file_path = dir.path().join("file.txt");
     fs::write(&file_path, b"hi").unwrap();
     let err2 = LibraryScanner::scan(&file_path).unwrap_err();
@@ -319,7 +319,7 @@ fn ordering_pagination_selection_and_chapter_groups() {
 
 #[test]
 fn zip_archive_detection_filtering_and_errors() {
-    let dir = TempDir::new("mangla-zip");
+    let dir = TempDir::new("komafold-zip");
     let page = png_bytes(8, 12);
     let data = build_zip(&[
         ("10.png", &page, false),
@@ -367,7 +367,7 @@ fn zip_archive_detection_filtering_and_errors() {
 
 #[test]
 fn native_image_and_pdf_decoding() {
-    let dir = TempDir::new("mangla-media");
+    let dir = TempDir::new("komafold-media");
     let img_path = dir.path().join("sample.png");
     let raw = png_bytes(120, 180);
     fs::write(&img_path, &raw).unwrap();
@@ -396,7 +396,7 @@ fn native_image_and_pdf_decoding() {
 
 #[test]
 fn persistence_backup_quarantine_and_v1_migration() {
-    let dir = TempDir::new("mangla-persist");
+    let dir = TempDir::new("komafold-persist");
     let store = StateStore::new(dir.path().to_path_buf());
     assert!(store.load().is_none());
 
@@ -731,7 +731,7 @@ fn reader_shortcuts_and_prefetcher_release_memory() {
     assert!(!ReaderKeyCommand::PageLeft.allows_key_repeat());
     assert!(ReaderKeyCommand::ZoomIn.allows_key_repeat());
 
-    let dir = TempDir::new("mangla-prefetch");
+    let dir = TempDir::new("komafold-prefetch");
     let img_path = dir.path().join("page.png");
     fs::write(&img_path, png_bytes(10, 14)).unwrap();
     let src = PageSource::ImageFile(img_path);
@@ -957,7 +957,7 @@ fn click_element(rt: &mut Runtime<AppState>, key: &str) {
 
 #[test]
 fn e2e_library_bootstrap_scan_sort_filter_search_keyboard_and_progress() {
-    let dir = TempDir::new("mangla-e2e-lib");
+    let dir = TempDir::new("komafold-e2e-lib");
 
     // Create manga folder with hidden & temp download files that must be ignored
     let alpha_ch1 = dir.path().join("Alpha").join("Ch 01");
@@ -1136,7 +1136,7 @@ fn e2e_library_bootstrap_scan_sort_filter_search_keyboard_and_progress() {
 
 #[test]
 fn e2e_reader_single_spread_pan_wheel_zoom_chapter_transition_and_modals() {
-    let dir = TempDir::new("mangla-e2e-reader");
+    let dir = TempDir::new("komafold-e2e-reader");
     let ch1_dir = dir.path().join("Solo").join("Ch 01");
     let ch2_dir = dir.path().join("Solo").join("Ch 02");
     fs::create_dir_all(&ch1_dir).unwrap();
@@ -1551,7 +1551,7 @@ fn e2e_reader_single_spread_pan_wheel_zoom_chapter_transition_and_modals() {
 
 #[test]
 fn e2e_reader_webtoon_seek_scroll_page_tracking_and_zoom() {
-    let dir = TempDir::new("mangla-e2e-webtoon");
+    let dir = TempDir::new("komafold-e2e-webtoon");
     let ch_dir = dir.path().join("Tower").join("Ep 01");
     fs::create_dir_all(&ch_dir).unwrap();
     let page_png = png_bytes(1000, 1500);
@@ -1683,7 +1683,7 @@ fn e2e_reader_webtoon_seek_scroll_page_tracking_and_zoom() {
 #[test]
 fn e2e_rotated_pdf_and_archive_rar_normalization() {
     // Rotated PDF (/Rotate 90 on 200x300 MediaBox -> upright 300x200)
-    let dir = TempDir::new("mangla-e2e-pdf-rot");
+    let dir = TempDir::new("komafold-e2e-pdf-rot");
     let objects = [
         "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
         "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
@@ -1730,7 +1730,7 @@ fn e2e_rotated_pdf_and_archive_rar_normalization() {
 
 #[test]
 fn reader_swipe_momentum_page_turn_animation_and_sidebar_manga_switching() {
-    let dir = TempDir::new("mangla-e2e-polish");
+    let dir = TempDir::new("komafold-e2e-polish");
     let page_png = png_bytes(800, 1200);
     for (manga_name, count) in [("Alpha", 6), ("Beta", 2)] {
         let manga_dir = dir.path().join(manga_name);
@@ -2099,7 +2099,7 @@ fn reader_swipe_momentum_page_turn_animation_and_sidebar_manga_switching() {
 
 #[test]
 fn reader_manga_switching_respects_library_sort_and_pagination() {
-    let dir = TempDir::new("mangla-e2e-sort-pagination");
+    let dir = TempDir::new("komafold-e2e-sort-pagination");
     let page_png = png_bytes(400, 600);
     // Raw alphabetical order is Alpha (2p), Beta (6p), Gamma (4p).
     // Sorted by PageCount Descending: Beta (6p) -> Gamma (4p) -> Alpha (2p).

@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-// Renders the Mangla app icon: a cream manga-volume cover with a sumi-ink "M"
+// Renders the Komafold app icon: a cream manga-volume cover with a sumi-ink "M"
 // and a vermilion obi band, inside the standard macOS icon grid.
 //
 // Usage: swift Scripts/make-icon.swift [output.png]

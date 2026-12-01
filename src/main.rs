@@ -28,7 +28,7 @@ use uuid::Uuid;
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
 
-    let mut spec = AppSpec::new("Mangla", (1280.0, 820.0), AppState::new, root_view);
+    let mut spec = AppSpec::new("Komafold", (1280.0, 820.0), AppState::new, root_view);
     spec.min_size = Some((840.0, 560.0));
     spec.setup = Some(|s: &mut AppState, waker| {
         let args = rune::extra_args();
@@ -156,7 +156,7 @@ fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let mut overlays = Vec::new();
 
     let mut body = el()
-        .key("mangla-body-stack")
+        .key("komafold-body-stack")
         .w_full()
         .h_full()
         .fill(Theme::READER_BACKGROUND);
@@ -214,7 +214,7 @@ fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     }
 
     let wrapped = el()
-        .key("mangla-root-viewport")
+        .key("komafold-root-viewport")
         .w_full()
         .h_full()
         .on_layout_tx(|s: &mut AppState, rect: [f32; 4], tx| {
@@ -454,7 +454,7 @@ fn demo_collection() -> (Uuid, MangaCollection) {
                     let pages = (0..*pg_count)
                         .map(|p| {
                             PageItem::new(PageSource::ImageFile(PathBuf::from(format!(
-                                "/tmp/mangla-demo/{title}/ch{c}/{p:03}.png"
+                                "/tmp/komafold-demo/{title}/ch{c}/{p:03}.png"
                             ))))
                         })
                         .collect();
@@ -462,7 +462,7 @@ fn demo_collection() -> (Uuid, MangaCollection) {
                         id: format!("{title}/Vol {:02}", c + 1),
                         title: format!("Vol {:02}", c + 1),
                         container_path: PathBuf::from(format!(
-                            "/tmp/mangla-demo/{title}/Vol {:02}",
+                            "/tmp/komafold-demo/{title}/Vol {:02}",
                             c + 1
                         )),
                         pages,
@@ -472,7 +472,7 @@ fn demo_collection() -> (Uuid, MangaCollection) {
             MangaItem {
                 id: (*title).to_string(),
                 title: (*title).to_string(),
-                container_path: PathBuf::from(format!("/tmp/mangla-demo/{title}")),
+                container_path: PathBuf::from(format!("/tmp/komafold-demo/{title}")),
                 chapters,
                 added_at: Some(1_700_000_000 + idx as i64 * 100),
                 modified_at: Some(1_700_000_000 + idx as i64 * 200),
@@ -480,7 +480,7 @@ fn demo_collection() -> (Uuid, MangaCollection) {
         })
         .collect();
 
-    let demo_dir = std::env::temp_dir().join("mangla-demo");
+    let demo_dir = std::env::temp_dir().join("komafold-demo");
     let _ = std::fs::create_dir_all(&demo_dir);
     let collection = MangaCollection {
         id: col_id,

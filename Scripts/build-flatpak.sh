@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${MANGLA_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
+VERSION="${KOMAFOLD_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
 DIST="$ROOT/dist"
-BUNDLE_NAME="Mangla-$VERSION-linux-x86_64.flatpak"
+BUNDLE_NAME="Komafold-$VERSION-linux-x86_64.flatpak"
 REPO_DIR="$ROOT/target/flatpak-repo"
 BUILD_DIR="$ROOT/target/flatpak-build"
 
-if [[ ! -x "$ROOT/target/release/mangla" ]]; then
-    echo "error: release binary missing at $ROOT/target/release/mangla" >&2
+if [[ ! -x "$ROOT/target/release/komafold" ]]; then
+    echo "error: release binary missing at $ROOT/target/release/komafold" >&2
     exit 1
 fi
 
@@ -22,12 +22,12 @@ flatpak-builder \
     --force-clean \
     --repo="$REPO_DIR" \
     "$BUILD_DIR" \
-    "$ROOT/packaging/flatpak/com.mangla.reader.yml"
+    "$ROOT/packaging/flatpak/com.komafold.reader.yml"
 
 flatpak build-bundle \
     "$REPO_DIR" \
     "$DIST/$BUNDLE_NAME" \
-    com.mangla.reader
+    com.komafold.reader
 
 (
     cd "$DIST"

@@ -3,9 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="${1:-release}"
-VERSION="${MANGLA_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
-BUILD_NUMBER="${MANGLA_BUILD_NUMBER:-1}"
-APP="$ROOT/Mangla.app"
+VERSION="${KOMAFOLD_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
+BUILD_NUMBER="${KOMAFOLD_BUILD_NUMBER:-1}"
+APP="$ROOT/Komafold.app"
 
 if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "error: invalid version '$VERSION'" >&2
@@ -21,11 +21,11 @@ cd "$ROOT"
 if [[ "$CONFIG" == "release" ]]; then
     echo "==> cargo build --release"
     cargo build --release
-    BIN="$ROOT/target/release/mangla"
+    BIN="$ROOT/target/release/komafold"
 else
     echo "==> cargo build"
     cargo build
-    BIN="$ROOT/target/debug/mangla"
+    BIN="$ROOT/target/debug/komafold"
 fi
 
 if [[ ! -x "$BIN" ]]; then
@@ -33,11 +33,11 @@ if [[ ! -x "$BIN" ]]; then
     exit 1
 fi
 
-echo "==> assembling Mangla.app $VERSION ($BUILD_NUMBER)"
+echo "==> assembling Komafold.app $VERSION ($BUILD_NUMBER)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/Mangla"
-chmod +x "$APP/Contents/MacOS/Mangla"
+cp "$BIN" "$APP/Contents/MacOS/Komafold"
+chmod +x "$APP/Contents/MacOS/Komafold"
 
 if [[ -f "$ROOT/Resources/AppIcon.icns" ]]; then
     cp "$ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
@@ -56,15 +56,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
         <string>ru</string>
     </array>
     <key>CFBundleExecutable</key>
-    <string>Mangla</string>
+    <string>Komafold</string>
     <key>CFBundleIdentifier</key>
-    <string>com.mangla.reader</string>
+    <string>com.komafold.reader</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Mangla</string>
+    <string>Komafold</string>
     <key>CFBundleDisplayName</key>
-    <string>Mangla</string>
+    <string>Komafold</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

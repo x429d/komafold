@@ -1,4 +1,4 @@
-# Mangla
+# Komafold
 
 A native, offline, GPU-rendered manga reader for **macOS, Windows, and Linux** built with Rust and [Rune](https://github.com/anomalyco/rune). No web view, no network access, and no writes into your manga folders.
 
@@ -27,7 +27,7 @@ The screenshots use [Pepper&Carrot](https://www.peppercarrot.com/) by David Revo
 - GPU-accelerated zoom from 1x to 5x, anchored at the pointer, with trackpad pinch, wheel zoom, and drag panning in both page and webtoon modes.
 - Click zones, two-finger swipes, mouse side buttons, keyboard shortcuts, and a shortcut cheat sheet.
 - Per-collection progress for every manga and chapter, restored on launch.
-- English and Russian interface, selected from the system language (or `MANGLA_LANGUAGE`).
+- English and Russian interface, selected from the system language (or `KOMAFOLD_LANGUAGE`).
 - Folder watching for new manga, chapters, and pages without stalling active downloads.
 - Image folders, CBZ/ZIP/CBR/RAR archives, and PDF files in the same collection.
 
@@ -40,15 +40,15 @@ The screenshots use [Pepper&Carrot](https://www.peppercarrot.com/) by David Revo
 
 ## Install
 
-Download the package for your platform from [Releases](https://github.com/x429d/mangla/releases):
+Download the package for your platform from [Releases](https://github.com/x429d/komafold/releases):
 
-- **macOS**: `Mangla-<version>-macos.zip` — unzip and move `Mangla.app` to Applications. The current build is ad-hoc signed and not notarized; on first launch right-click the app and choose **Open** (or **System Settings > Privacy & Security > Open Anyway**).
-- **Windows**: `Mangla-<version>-windows-x86_64.zip` — unzip and run `mangla.exe`.
-- **Linux (tarball)**: `Mangla-<version>-linux-x86_64.tar.gz` — extract and run `./mangla` (or install the included `.desktop` file and icon).
-- **Linux (Flatpak)**: `Mangla-<version>-linux-x86_64.flatpak` — install with:
+- **macOS**: `Komafold-<version>-macos.zip` — unzip and move `Komafold.app` to Applications. The current build is ad-hoc signed and not notarized; on first launch right-click the app and choose **Open** (or **System Settings > Privacy & Security > Open Anyway**).
+- **Windows**: `Komafold-<version>-windows-x86_64.zip` — unzip and run `komafold.exe`.
+- **Linux (tarball)**: `Komafold-<version>-linux-x86_64.tar.gz` — extract and run `./komafold` (or install the included `.desktop` file and icon).
+- **Linux (Flatpak)**: `Komafold-<version>-linux-x86_64.flatpak` — install with:
   ```bash
-  flatpak install --user Mangla-<version>-linux-x86_64.flatpak
-  flatpak run com.mangla.reader
+  flatpak install --user Komafold-<version>-linux-x86_64.flatpak
+  flatpak run com.komafold.reader
   ```
 
 ### Build from source
@@ -58,11 +58,11 @@ RUSTFLAGS="-D warnings" cargo build --release
 RUSTFLAGS="-D warnings" cargo test
 ```
 
-On macOS, to assemble and ad-hoc sign `Mangla.app`:
+On macOS, to assemble and ad-hoc sign `Komafold.app`:
 
 ```bash
 ./Scripts/build-app.sh release
-open Mangla.app
+open Komafold.app
 ```
 
 `Scripts/build-app.sh` reads the version from `VERSION`, writes it into `Info.plist`, and ad-hoc signs the bundle. For a debug bundle, run `./Scripts/build-app.sh debug`.
@@ -92,7 +92,7 @@ Development flags:
 
 ```bash
 cargo run -- --project /path/to/library
-MANGLA_LANGUAGE=ru cargo run -- --project /path/to/library
+KOMAFOLD_LANGUAGE=ru cargo run -- --project /path/to/library
 ```
 
 | Action | Keys |
@@ -128,11 +128,11 @@ Reader commands are read by physical key position, so they work on non-US layout
 
 ## Privacy
 
-Mangla makes no network requests and has no telemetry or analytics. It only reads the folders you add. State and reading progress are stored atomically (`state.json` + `state.json.bak` fallback) in:
+Komafold makes no network requests and has no telemetry or analytics. It only reads the folders you add. State and reading progress are stored atomically (`state.json` + `state.json.bak` fallback) in:
 
-- **macOS**: `~/Library/Application Support/Mangla/` (cache: `~/Library/Caches/Mangla/`)
-- **Windows**: `%LOCALAPPDATA%\Mangla\` (cache: `%LOCALAPPDATA%\Mangla\Cache\`)
-- **Linux**: `$XDG_CONFIG_HOME/mangla/` (cache: `$XDG_CACHE_HOME/mangla/`)
+- **macOS**: `~/Library/Application Support/Komafold/` (cache: `~/Library/Caches/Komafold/`)
+- **Windows**: `%LOCALAPPDATA%\Komafold\` (cache: `%LOCALAPPDATA%\Komafold\Cache\`)
+- **Linux**: `$XDG_CONFIG_HOME/komafold/` (cache: `$XDG_CACHE_HOME/komafold/`)
 
 ## Architecture
 
@@ -140,4 +140,4 @@ Mangla makes no network requests and has no telemetry or analytics. It only read
 
 ## Contributing and License
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report security issues through [SECURITY.md](SECURITY.md). Mangla is released under the [MIT License](LICENSE).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report security issues through [SECURITY.md](SECURITY.md). Komafold is released under the [MIT License](LICENSE).

@@ -141,7 +141,7 @@ impl ThumbnailProvider {
             entries: Mutex::new(HashMap::new()),
             in_flight: Mutex::new(HashSet::new()),
             tick: Mutex::new(0),
-            pool: DecodeWorkerPool::new(4, "mangla-thumb"),
+            pool: DecodeWorkerPool::new(4, "komafold-thumb"),
             image_cache: Mutex::new(None),
             waker: Mutex::new(None),
         })
@@ -348,7 +348,7 @@ impl ImagePrefetcher {
                 speculative_wanted: Mutex::new(HashSet::new()),
                 epoch: Mutex::new(0),
                 tick: Mutex::new(0),
-                pool: DecodeWorkerPool::new(workers, "mangla-page"),
+                pool: DecodeWorkerPool::new(workers, "komafold-page"),
                 image_cache: Mutex::new(None),
                 waker: Mutex::new(None),
             }

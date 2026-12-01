@@ -317,7 +317,7 @@ impl ReadingSession {
         self.metadata_rx = Some(rx);
 
         std::thread::Builder::new()
-            .name("mangla-meta".into())
+            .name("komafold-meta".into())
             .spawn(move || {
                 PageImageLoader::prepare(&sources);
                 let sizes = MetadataProbe::shared().sizes(&sources);
