@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem with Mangla
+description: Report a reproducible problem with Komafold
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -10,7 +10,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Mangla version
+      label: Komafold version
       description: The version from the app or the release tag.
       placeholder: 1.0.0
     validations:

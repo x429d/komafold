@@ -201,7 +201,7 @@ impl StatePersistence {
             let home = std::env::var_os("HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("."));
-            home.join("Library/Application Support/Mangla")
+            home.join("Library/Application Support/Komafold")
         }
         #[cfg(target_os = "windows")]
         {
@@ -213,7 +213,7 @@ impl StatePersistence {
                         .map(|h| PathBuf::from(h).join("AppData").join("Local"))
                 })
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("Mangla")
+                .join("Komafold")
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
@@ -224,7 +224,7 @@ impl StatePersistence {
                 .map(PathBuf::from)
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or_else(|| home.join(".config"))
-                .join("mangla")
+                .join("komafold")
         }
     }
 
@@ -247,7 +247,7 @@ impl StatePersistence {
         SENDER.get_or_init(|| {
             let (tx, rx) = mpsc::channel::<(u64, LibraryState)>();
             let _ = std::thread::Builder::new()
-                .name("mangla-save".into())
+                .name("komafold-save".into())
                 .spawn(move || {
                     while let Ok(mut latest) = rx.recv() {
                         // Drain any newer queued states so stale snapshots are skipped.

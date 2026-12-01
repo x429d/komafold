@@ -11,7 +11,7 @@ pub struct Theme;
 
 impl Theme {
     // Colors in Rune are linear-light (`r, g, b` in 0..=1). Constants below are exact sRGB-decoded
-    // values matching Mangla's dark studio palette (#0b0c0e, #16171a, #e8523a vermilion, etc.).
+    // values matching Komafold's dark studio palette (#0b0c0e, #16171a, #e8523a vermilion, etc.).
     pub const BACKGROUND: Color = Color {
         r: 0.00335,
         g: 0.00351,
@@ -185,298 +185,298 @@ pub mod icons {
     use super::Icon;
 
     pub static SIDEBAR_LEFT: Icon = Icon {
-        name: "mangla-sidebar-left",
+        name: "komafold-sidebar-left",
         view: 16.0,
         body: r#"<rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/><line x1="6" y1="2.5" x2="6" y2="13.5" stroke="currentColor" stroke-width="1.3"/>"#,
     };
 
     pub static CHEVRON_DOWN: Icon = Icon {
-        name: "mangla-chevron-down",
+        name: "komafold-chevron-down",
         view: 16.0,
         body: r#"<path d="M3.5 6L8 10.5L12.5 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static BOOKS_STACK: Icon = Icon {
-        name: "mangla-books-stack",
+        name: "komafold-books-stack",
         view: 16.0,
         body: r#"<rect x="2.2" y="2.8" width="3.2" height="10.4" rx="0.8" stroke="currentColor" stroke-width="1.2"/><rect x="6.4" y="2.2" width="3.2" height="11" rx="0.8" stroke="currentColor" stroke-width="1.2"/><path d="M10.8 3.2L13.6 2.8L14.4 13L11.6 13.4Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>"#,
     };
 
     pub static TRASH: Icon = Icon {
-        name: "mangla-trash",
+        name: "komafold-trash",
         view: 16.0,
         body: r#"<path d="M3 4.5H13M6 4.5V3C6 2.45 6.45 2 7 2H9C9.55 2 10 2.45 10 3V4.5M4.5 4.5L5.2 12.6C5.25 13.15 5.7 13.5 6.25 13.5H9.75C10.3 13.5 10.75 13.15 10.8 12.6L11.5 4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static FOLDER: Icon = Icon {
-        name: "mangla-folder",
+        name: "komafold-folder",
         view: 16.0,
         body: r#"<path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.3L7.8 4.8H12.5C13.33 4.8 14 5.47 14 6.3V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" fill="currentColor"/>"#,
     };
 
     pub static FOLDER_OUTLINE: Icon = Icon {
-        name: "mangla-folder-outline",
+        name: "komafold-folder-outline",
         view: 16.0,
         body: r#"<path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.3L7.8 4.8H12.5C13.33 4.8 14 5.47 14 6.3V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" stroke="currentColor" stroke-width="1.2"/>"#,
     };
 
     pub static FOLDER_PLUS: Icon = Icon {
-        name: "mangla-folder-plus",
+        name: "komafold-folder-plus",
         view: 16.0,
         body: r#"<path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.3L7.8 4.8H12.5C13.33 4.8 14 5.47 14 6.3V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" stroke="currentColor" stroke-width="1.3"/><path d="M8 7V10.5M6.25 8.75H9.75" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
     };
 
     pub static FOLDER_QUESTION: Icon = Icon {
-        name: "mangla-folder-question",
+        name: "komafold-folder-question",
         view: 16.0,
         body: r#"<path d="M2 4.5C2 3.67 2.67 3 3.5 3H6.3L7.8 4.8H12.5C13.33 4.8 14 5.47 14 6.3V11.5C14 12.33 13.33 13 12.5 13H3.5C2.67 13 2 12.33 2 11.5V4.5Z" stroke="currentColor" stroke-width="1.2"/><path d="M7.1 7.4C7.1 6.8 7.5 6.4 8.05 6.4C8.6 6.4 9 6.75 9 7.25C9 7.8 8.3 8.05 8.05 8.55V9.1M8.05 10.6V10.7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>"#,
     };
 
     pub static QUESTION_CIRCLE: Icon = Icon {
-        name: "mangla-question-circle",
+        name: "komafold-question-circle",
         view: 16.0,
         body: r#"<circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/><path d="M6.7 6.3C6.7 5.55 7.3 5 8.05 5C8.8 5 9.4 5.5 9.4 6.2C9.4 6.9 8.4 7.2 8.05 7.9V8.7M8.05 10.8V11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
     };
 
     pub static BOLT: Icon = Icon {
-        name: "mangla-bolt",
+        name: "komafold-bolt",
         view: 16.0,
         body: r#"<path d="M9.2 1.8L3.6 9H7.7L6.8 14.2L12.4 7H8.3L9.2 1.8Z" fill="currentColor"/>"#,
     };
 
     pub static ARROW_RIGHT: Icon = Icon {
-        name: "mangla-arrow-right",
+        name: "komafold-arrow-right",
         view: 16.0,
         body: r#"<path d="M3 8H13M9 4L13 8L9 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static ARROW_LEFT: Icon = Icon {
-        name: "mangla-arrow-left",
+        name: "komafold-arrow-left",
         view: 16.0,
         body: r#"<path d="M13 8H3M7 4L3 8L7 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static CHEVRON_LEFT: Icon = Icon {
-        name: "mangla-chevron-left",
+        name: "komafold-chevron-left",
         view: 16.0,
         body: r#"<path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static CHEVRON_RIGHT: Icon = Icon {
-        name: "mangla-chevron-right",
+        name: "komafold-chevron-right",
         view: 16.0,
         body: r#"<path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static CHEVRON_UP_DOWN: Icon = Icon {
-        name: "mangla-chevron-up-down",
+        name: "komafold-chevron-up-down",
         view: 16.0,
         body: r#"<path d="M5 6.2L8 3.2L11 6.2M5 9.8L8 12.8L11 9.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static REFRESH: Icon = Icon {
-        name: "mangla-refresh",
+        name: "komafold-refresh",
         view: 16.0,
         body: r#"<path d="M13 4.5V7.5H10M3 11.5V8.5H6M4.1 6.2A4.8 4.8 0 0 1 12.4 5.5L13 7.5M11.9 9.8A4.8 4.8 0 0 1 3.6 10.5L3 8.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static ELLIPSIS: Icon = Icon {
-        name: "mangla-ellipsis",
+        name: "komafold-ellipsis",
         view: 16.0,
         body: r#"<circle cx="3.5" cy="8" r="1.2" fill="currentColor"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/><circle cx="12.5" cy="8" r="1.2" fill="currentColor"/>"#,
     };
 
     pub static SORT_ARROWS: Icon = Icon {
-        name: "mangla-sort",
+        name: "komafold-sort",
         view: 16.0,
         body: r#"<path d="M5.2 3V13M5.2 3L3 5.2M5.2 3L7.4 5.2M10.8 13V3M10.8 13L8.6 10.8M10.8 13L13 10.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static ARROW_UP: Icon = Icon {
-        name: "mangla-arrow-up",
+        name: "komafold-arrow-up",
         view: 16.0,
         body: r#"<path d="M8 12.5V3.5M4.5 7L8 3.5L11.5 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static ARROW_DOWN: Icon = Icon {
-        name: "mangla-arrow-down",
+        name: "komafold-arrow-down",
         view: 16.0,
         body: r#"<path d="M8 3.5V12.5M4.5 9L8 12.5L11.5 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static PLUS: Icon = Icon {
-        name: "mangla-plus",
+        name: "komafold-plus",
         view: 16.0,
         body: r#"<path d="M8 3.2V12.8M3.2 8H12.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>"#,
     };
 
     pub static MINUS: Icon = Icon {
-        name: "mangla-minus",
+        name: "komafold-minus",
         view: 16.0,
         body: r#"<path d="M3.2 8H12.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>"#,
     };
 
     pub static BOOK_FILL: Icon = Icon {
-        name: "mangla-book-fill",
+        name: "komafold-book-fill",
         view: 16.0,
         body: r#"<path d="M2.2 3.4C2.2 3.1 2.45 2.85 2.75 2.9C4.9 3.15 6.7 3.7 7.6 4.4V13.1C6.5 12.4 4.7 11.95 2.75 11.75C2.45 11.72 2.2 11.48 2.2 11.18V3.4ZM8.4 4.4C9.3 3.7 11.1 3.15 13.25 2.9C13.55 2.85 13.8 3.1 13.8 3.4V11.18C13.8 11.48 13.55 11.72 13.25 11.75C11.3 11.95 9.5 12.4 8.4 13.1V4.4Z" fill="currentColor"/>"#,
     };
 
     pub static BOOK_CLOSED: Icon = Icon {
-        name: "mangla-book-closed",
+        name: "komafold-book-closed",
         view: 16.0,
         body: r#"<path d="M3.5 2.5H11.5C12.33 2.5 13 3.17 13 4V13.5H4.8C4.08 13.5 3.5 12.92 3.5 12.2V2.5ZM3.5 11.2H13" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>"#,
     };
 
     pub static BOOKMARK_FILL: Icon = Icon {
-        name: "mangla-bookmark-fill",
+        name: "komafold-bookmark-fill",
         view: 16.0,
         body: r#"<path d="M4.2 2.5C4.2 2.2 4.45 2 4.75 2H11.25C11.55 2 11.8 2.2 11.8 2.5V13.8L8 11.1L4.2 13.8V2.5Z" fill="currentColor"/>"#,
     };
 
     pub static PHOTO_STACK: Icon = Icon {
-        name: "mangla-photo-stack",
+        name: "komafold-photo-stack",
         view: 16.0,
         body: r#"<rect x="2" y="4.5" width="9.5" height="9" rx="1.4" stroke="currentColor" stroke-width="1.2"/><path d="M4.5 2.5H12.5C13.3 2.5 14 3.2 14 4V11.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><path d="M3.5 11.5L5.8 8.8L7.6 10.6L9.1 9.1L10.5 11.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static LAYOUT_SINGLE: Icon = Icon {
-        name: "mangla-layout-single",
+        name: "komafold-layout-single",
         view: 16.0,
         body: r#"<rect x="4" y="2" width="8" height="12" rx="1.5" stroke="currentColor" stroke-width="1.35"/>"#,
     };
 
     pub static LAYOUT_SPREAD: Icon = Icon {
-        name: "mangla-layout-spread",
+        name: "komafold-layout-spread",
         view: 16.0,
         body: r#"<rect x="1.8" y="3" width="12.4" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/><line x1="8" y1="3" x2="8" y2="13" stroke="currentColor" stroke-width="1.2"/>"#,
     };
 
     pub static LAYOUT_WEBTOON: Icon = Icon {
-        name: "mangla-layout-webtoon",
+        name: "komafold-layout-webtoon",
         view: 16.0,
         body: r#"<rect x="3.8" y="1.8" width="8.4" height="5.2" rx="1.1" stroke="currentColor" stroke-width="1.25"/><rect x="3.8" y="9" width="8.4" height="5.2" rx="1.1" stroke="currentColor" stroke-width="1.25"/>"#,
     };
 
     pub static FIT_HEIGHT: Icon = Icon {
-        name: "mangla-fit-height",
+        name: "komafold-fit-height",
         view: 16.0,
         body: r#"<path d="M8 2.2V13.8M5.2 4.8L8 2L10.8 4.8M5.2 11.2L8 14L10.8 11.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static FIT_WIDTH: Icon = Icon {
-        name: "mangla-fit-width",
+        name: "komafold-fit-width",
         view: 16.0,
         body: r#"<path d="M2.2 8H13.8M4.8 5.2L2 8L4.8 10.8M11.2 5.2L14 8L11.2 10.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static FIT_ORIGINAL: Icon = Icon {
-        name: "mangla-fit-original",
+        name: "komafold-fit-original",
         view: 16.0,
         body: r#"<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="2" stroke="currentColor" stroke-width="1.25"/><path d="M7.2 6.2L8.4 5.2V10.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static BACKWARD_END: Icon = Icon {
-        name: "mangla-backward-end",
+        name: "komafold-backward-end",
         view: 16.0,
         body: r#"<rect x="2.6" y="3.5" width="1.8" height="9" rx="0.6" fill="currentColor"/><path d="M13.2 4L6.2 8L13.2 12V4Z" fill="currentColor"/>"#,
     };
 
     pub static FORWARD_END: Icon = Icon {
-        name: "mangla-forward-end",
+        name: "komafold-forward-end",
         view: 16.0,
         body: r#"<rect x="11.6" y="3.5" width="1.8" height="9" rx="0.6" fill="currentColor"/><path d="M2.8 4L9.8 8L2.8 12V4Z" fill="currentColor"/>"#,
     };
 
     pub static LIST_BULLET: Icon = Icon {
-        name: "mangla-list",
+        name: "komafold-list",
         view: 16.0,
         body: r#"<circle cx="3" cy="4.2" r="1" fill="currentColor"/><circle cx="3" cy="8" r="1" fill="currentColor"/><circle cx="3" cy="11.8" r="1" fill="currentColor"/><line x1="6" y1="4.2" x2="13.5" y2="4.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="6" y1="8" x2="13.5" y2="8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><line x1="6" y1="11.8" x2="13.5" y2="11.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
     };
 
     pub static EXPAND_DIAGONAL: Icon = Icon {
-        name: "mangla-expand",
+        name: "komafold-expand",
         view: 16.0,
         body: r#"<path d="M9.5 2.8H13.2V6.5M13 3L9.2 6.8M6.5 13.2H2.8V9.5M3 13L6.8 9.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static SHRINK_DIAGONAL: Icon = Icon {
-        name: "mangla-shrink",
+        name: "komafold-shrink",
         view: 16.0,
         body: r#"<path d="M13 6.5H9.5V3M9.8 6.2L13.4 2.6M3 9.5H6.5V13M6.2 9.8L2.6 13.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>"#,
     };
 
     pub static CHECK_CIRCLE_FILL: Icon = Icon {
-        name: "mangla-check-circle-fill",
+        name: "komafold-check-circle-fill",
         view: 16.0,
         body: r##"<circle cx="8" cy="8" r="6.2" fill="currentColor"/><path d="M5.2 8.2L7.1 10.1L11 6.1" stroke="#0b0b0d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>"##,
     };
 
     pub static INFO_CIRCLE: Icon = Icon {
-        name: "mangla-info-circle",
+        name: "komafold-info-circle",
         view: 16.0,
         body: r#"<circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="7.2" x2="8" y2="11.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><circle cx="8" cy="5" r="0.8" fill="currentColor"/>"#,
     };
 
     pub static KEYBOARD: Icon = Icon {
-        name: "mangla-keyboard",
+        name: "komafold-keyboard",
         view: 16.0,
         body: r#"<rect x="1.5" y="3.5" width="13" height="9" rx="1.6" stroke="currentColor" stroke-width="1.2"/><path d="M4.2 6.5H5.2M7.5 6.5H8.5M10.8 6.5H11.8M5 9.5H11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
     };
 
     pub static MOUSE: Icon = Icon {
-        name: "mangla-mouse",
+        name: "komafold-mouse",
         view: 16.0,
         body: r#"<rect x="4.5" y="1.8" width="7" height="12.4" rx="3.5" stroke="currentColor" stroke-width="1.2"/><line x1="8" y1="4.4" x2="8" y2="6.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
     };
 
     pub static TRIANGLE_WARN: Icon = Icon {
-        name: "mangla-warn",
+        name: "komafold-warn",
         view: 16.0,
         body: r##"<path d="M8 2.2L14.2 13H1.8L8 2.2Z" fill="currentColor"/><line x1="8" y1="6.4" x2="8" y2="9.6" stroke="#0b0b0d" stroke-width="1.35" stroke-linecap="round"/><circle cx="8" cy="11.3" r="0.75" fill="#0b0b0d"/>"##,
     };
 
     pub static CLOSE: Icon = Icon {
-        name: "mangla-close",
+        name: "komafold-close",
         view: 16.0,
         body: r#"<path d="M4.2 4.2L11.8 11.8M11.8 4.2L4.2 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>"#,
     };
 
     pub static SEARCH: Icon = Icon {
-        name: "mangla-search",
+        name: "komafold-search",
         view: 16.0,
         body: r#"<circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.4 10.4L13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>"#,
     };
 
     pub static CIRCLE_X: Icon = Icon {
-        name: "mangla-circle-x",
+        name: "komafold-circle-x",
         view: 16.0,
         body: r#"<circle cx="8" cy="8" r="6" fill="currentColor" fill-opacity="0.25"/><path d="M5.8 5.8L10.2 10.2M10.2 5.8L5.8 10.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>"#,
     };
 }
 
-/// Mangla's signature logo mark: cream/parchment card, top-left highlight,
-/// vermilion obi band at the bottom, and the rounded "M" monogram.
+/// Komafold's signature logo mark: cream/parchment card, top-left highlight,
+/// vermilion obi band at the bottom, and the rounded "H" monogram.
 pub fn logo_mark(size: f32) -> El {
     let corner_radius = size * 0.2245;
     let monogram_size = size * 0.607;
     let obi_height = size * 0.24;
 
     let stem = 0.257f32;
-    let valley = 0.63f32;
-    let junction = 0.42f32;
+    let bar_top = 0.385f32;
+    let bar_bottom = 0.615f32;
     let pts = [
         [0.0, 1.0],
         [0.0, 0.0],
         [stem, 0.0],
-        [0.5, valley],
+        [stem, bar_top],
+        [1.0 - stem, bar_top],
         [1.0 - stem, 0.0],
         [1.0, 0.0],
         [1.0, 1.0],
         [1.0 - stem, 1.0],
-        [1.0 - stem, junction],
-        [0.5, 1.0],
-        [stem, junction],
+        [1.0 - stem, bar_bottom],
+        [stem, bar_bottom],
         [stem, 1.0],
     ];
 
@@ -567,7 +567,7 @@ pub fn logo_mark(size: f32) -> El {
 }
 
 pub fn wordmark() -> El {
-    text("MANGLA")
+    text("KOMAFOLD")
         .font(Theme::rounded_font(12.0, 700.0).tracking(3.2))
         .color(Theme::TEXT_PRIMARY)
 }
@@ -730,7 +730,7 @@ pub fn secondary_button(
         )
 }
 
-/// Mangla's custom traffic light window controls, aligned with the SwiftUI
+/// Komafold's custom traffic light window controls, aligned with the SwiftUI
 /// `WindowTrafficLights` component at (30, 26) in the sidebar & welcome view.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn window_traffic_lights(is_full_screen: bool) -> El {

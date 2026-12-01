@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 
-// Renders the Mangla app icon: a cream manga-volume cover with a sumi-ink "M"
+// Renders the Komafold app icon: a cream manga-volume cover with a sumi-ink "H"
 // and a vermilion obi band, inside the standard macOS icon grid.
 //
 // Usage: swift Scripts/make-icon.swift [output.png]
@@ -308,21 +308,21 @@ let mStem = mWidth * 0.257
 let mInnerLeft = mLeft + mStem
 let mInnerRight = mRight - mStem
 let mBottom = mTop + mHeight
-let mValley = mTop + mHeight * 0.63
-let mJunction = mTop + mHeight * 0.42
+let mBarTop = mTop + mHeight * 0.385
+let mBarBottom = mTop + mHeight * 0.615
 
 let mPoints: [CGPoint] = [
     CGPoint(x: mLeft, y: mBottom),
     CGPoint(x: mLeft, y: mTop),
     CGPoint(x: mInnerLeft, y: mTop),
-    CGPoint(x: mCenterX, y: mValley),
+    CGPoint(x: mInnerLeft, y: mBarTop),
+    CGPoint(x: mInnerRight, y: mBarTop),
     CGPoint(x: mInnerRight, y: mTop),
     CGPoint(x: mRight, y: mTop),
     CGPoint(x: mRight, y: mBottom),
     CGPoint(x: mInnerRight, y: mBottom),
-    CGPoint(x: mInnerRight, y: mJunction),
-    CGPoint(x: mCenterX, y: mBottom),
-    CGPoint(x: mInnerLeft, y: mJunction),
+    CGPoint(x: mInnerRight, y: mBarBottom),
+    CGPoint(x: mInnerLeft, y: mBarBottom),
     CGPoint(x: mInnerLeft, y: mBottom),
 ]
 let monogram = roundedPolygon(mPoints, radius: 30)

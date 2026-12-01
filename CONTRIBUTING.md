@@ -1,6 +1,6 @@
-# Contributing to Mangla
+# Contributing to Komafold
 
-Thanks for helping improve Mangla. Keep changes focused, tested, and consistent with the Rust/Rune codebase.
+Thanks for helping improve Komafold. Keep changes focused, tested, and consistent with the Rust/Rune codebase.
 
 ## Build and test
 

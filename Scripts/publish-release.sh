@@ -2,14 +2,14 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${MANGLA_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
+VERSION="${KOMAFOLD_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
 TAG="v$VERSION"
 ASSET_DIR="${1:-$ROOT/dist}"
 REPOSITORY="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}"
 TARGET="${GITHUB_SHA:-$(git -C "$ROOT" rev-parse HEAD)}"
 
 shopt -s nullglob
-ASSETS=("$ASSET_DIR"/Mangla-*.zip "$ASSET_DIR"/Mangla-*.tar.gz "$ASSET_DIR"/Mangla-*.flatpak "$ASSET_DIR"/*.sha256)
+ASSETS=("$ASSET_DIR"/Komafold-*.zip "$ASSET_DIR"/Komafold-*.tar.gz "$ASSET_DIR"/Komafold-*.flatpak "$ASSET_DIR"/*.sha256)
 shopt -u nullglob
 
 if [[ ${#ASSETS[@]} -eq 0 ]]; then
@@ -28,11 +28,11 @@ if gh api "repos/$REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
         --notes "Automated build from $TARGET."
 else
     echo "==> creating $TAG"
-    NOTES_FILE="$(mktemp -t mangla-notes)"
+    NOTES_FILE="$(mktemp -t komafold-notes)"
     trap 'rm -f "$NOTES_FILE"' EXIT
     "$ROOT/Scripts/release-notes.sh" "$VERSION" > "$NOTES_FILE"
     gh release create "$TAG" "${ASSETS[@]}" \
         --target "$TARGET" \
-        --title "Mangla $VERSION" \
+        --title "Komafold $VERSION" \
         --notes-file "$NOTES_FILE"
 fi

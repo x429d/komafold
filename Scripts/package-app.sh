@@ -2,10 +2,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="${MANGLA_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
-APP="$ROOT/Mangla.app"
+VERSION="${KOMAFOLD_VERSION:-$(tr -d '[:space:]' < "$ROOT/VERSION")}"
+APP="$ROOT/Komafold.app"
 DIST="$ROOT/dist"
-ZIP_NAME="Mangla-$VERSION-macos.zip"
+ZIP_NAME="Komafold-$VERSION-macos.zip"
 ZIP="$DIST/$ZIP_NAME"
 
 if [[ ! -d "$APP" ]]; then

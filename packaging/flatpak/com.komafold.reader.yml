@@ -1,0 +1,34 @@
+id: com.komafold.reader
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: komafold
+
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --filesystem=host:ro
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: komafold
+    buildsystem: simple
+    build-options:
+      no-debuginfo: true
+      strip: false
+    build-commands:
+      - install -Dm755 komafold /app/bin/komafold
+      - install -Dm644 com.komafold.reader.desktop /app/share/applications/com.komafold.reader.desktop
+      - install -Dm644 com.komafold.reader.metainfo.xml /app/share/metainfo/com.komafold.reader.metainfo.xml
+      - install -Dm644 com.komafold.reader.png /app/share/icons/hicolor/512x512/apps/com.komafold.reader.png
+    sources:
+      - type: file
+        path: ../../target/release/komafold
+      - type: file
+        path: ../linux/com.komafold.reader.desktop
+      - type: file
+        path: ../linux/com.komafold.reader.metainfo.xml
+      - type: file
+        path: ../linux/com.komafold.reader.png

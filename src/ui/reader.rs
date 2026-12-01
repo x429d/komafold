@@ -94,7 +94,7 @@ pub fn reader_view(
         })
         .child(main_canvas)
         .child(
-            // Transparent top titlebar drag zone matching Mangla's 36pt draggable chrome.
+            // Transparent top titlebar drag zone matching Komafold's 36pt draggable chrome.
             el().key("reader-drag-strip")
                 .pin(Some(0.0), Some(0.0), Some(0.0), None)
                 .h(36.0)

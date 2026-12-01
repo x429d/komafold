@@ -592,7 +592,7 @@ impl AppState {
         let tx = self.scan_tx.clone();
         let waker = self.waker.clone();
         std::thread::Builder::new()
-            .name("mangla-scan".into())
+            .name("komafold-scan".into())
             .spawn(move || {
                 let result = LibraryScanner::scan(&path);
                 let _ = tx.send(ScanResultMessage {
