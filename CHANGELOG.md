@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-01
+
+### Fixed
+
+- Next and previous manga navigation in the reader now follows the active library sort order and filter, falling back to the full sorted library if the current manga is filtered out.
+- Opening or switching to a manga in the reader now syncs the library's current page (`library_page`) with the newly selected manga so pagination stays aligned when returning to the library.
+
 ## [2.0.0] - 2026-12-01
 
 ### Changed
