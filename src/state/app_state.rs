@@ -776,6 +776,38 @@ impl AppState {
         )
     }
 
+    pub fn sorted_mangas(&self) -> Vec<MangaItem> {
+        let empty_progress = HashMap::new();
+        let progress = self.progress_map().unwrap_or(&empty_progress);
+        LibraryOrdering::sorted(
+            self.mangas(),
+            self.prefs.sort,
+            Some(self.prefs.sort_order),
+            progress,
+        )
+    }
+
+    fn reading_navigation_mangas(&self, current_manga_id: &str) -> Vec<MangaItem> {
+        let filtered = self.filtered_mangas();
+        if filtered.iter().any(|m| m.id == current_manga_id) {
+            filtered
+        } else {
+            self.sorted_mangas()
+        }
+    }
+
+    fn select_manga_and_sync_page(&mut self, manga_id: &str) {
+        let items = self.filtered_mangas();
+        if let Some(idx) = items.iter().position(|m| m.id == manga_id) {
+            let new_page = idx / self.page_size.max(1);
+            if self.library_page != new_page {
+                self.library_page = new_page;
+                self.library_scroll.snap([0.0, 0.0]);
+            }
+        }
+        self.selected_manga_id = Some(manga_id.to_string());
+    }
+
     pub fn filter_count(&self, filter: LibraryFilter) -> usize {
         match filter {
             LibraryFilter::All => self.mangas().len(),
@@ -861,10 +893,7 @@ impl AppState {
         ) else {
             return;
         };
-        if let Some(idx) = items.iter().position(|m| m.id == id) {
-            self.library_page = idx / self.page_size.max(1);
-        }
-        self.selected_manga_id = Some(id);
+        self.select_manga_and_sync_page(&id);
     }
 
     pub fn open_selected_manga(&mut self) {
@@ -1170,7 +1199,7 @@ impl AppState {
         };
 
         self.close_menus();
-        self.selected_manga_id = Some(manga.id.clone());
+        self.select_manga_and_sync_page(&manga.id);
         self.is_library_search_focused = false;
 
         let mut session = ReadingSession::new(
@@ -1248,7 +1277,7 @@ impl AppState {
         manga_id: &str,
         chapter_id: &str,
     ) -> Option<(MangaItem, ChapterItem)> {
-        let mangas = self.mangas();
+        let mangas = self.reading_navigation_mangas(manga_id);
         let manga_idx = mangas.iter().position(|m| m.id == manga_id)?;
         let manga = &mangas[manga_idx];
 
@@ -1271,7 +1300,7 @@ impl AppState {
         manga_id: &str,
         chapter_id: &str,
     ) -> Option<(MangaItem, ChapterItem)> {
-        let mangas = self.mangas();
+        let mangas = self.reading_navigation_mangas(manga_id);
         let manga_idx = mangas.iter().position(|m| m.id == manga_id)?;
         let manga = &mangas[manga_idx];
 
@@ -1459,7 +1488,7 @@ impl AppState {
             self.record_progress(&m, &c, p, done, tx);
         }
         let waker = self.waker.clone();
-        self.selected_manga_id = Some(new_manga.id.clone());
+        self.select_manga_and_sync_page(&new_manga.id);
         if let Some(session) = &mut self.reading {
             session.switch_to(
                 new_manga.clone(),
