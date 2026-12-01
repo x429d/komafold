@@ -19,8 +19,8 @@ use crate::ui::sidebar::sidebar_view;
 use crate::ui::theme::Theme;
 use crate::ui::welcome::{about_modal, error_modal, welcome_view};
 use rune::{
-    App, AppSpec, ColorScheme, Cx, El, HelpLook, Key, KeyEvent, MenuItem, PhysicalKeyCode,
-    Titlebar, Tx, el, row,
+    App, AppSpec, ColorScheme, Cx, Edge, El, HelpLook, Key, KeyEvent, MenuItem, PhysicalKeyCode,
+    Spring, SpringPair, Titlebar, Transition, Tx, el, row,
 };
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -86,8 +86,8 @@ fn register_menus(mut app: App<AppState>) -> App<AppState> {
     }
 
     let mut file_close_reader =
-        MenuItem::new(t(LocKey::MenuCloseReader), |s: &mut AppState, _tx| {
-            s.close_reader()
+        MenuItem::new(t(LocKey::MenuCloseReader), |s: &mut AppState, tx| {
+            s.close_reader_tx(tx)
         })
         .menu(t(LocKey::MenuFile));
     if let Ok(sc) = "mod+shift+w".parse() {
@@ -155,17 +155,56 @@ fn root_view(s: &AppState, cx: &mut Cx<AppState>) -> El {
     let kit = Theme::kit();
     let mut overlays = Vec::new();
 
-    let body = if let Some(session) = &s.reading {
-        reader_view(s, session, cx, &kit, &mut overlays)
+    let mut body = el()
+        .key("mangla-body-stack")
+        .w_full()
+        .h_full()
+        .fill(Theme::READER_BACKGROUND);
+
+    if let Some(session) = &s.reading {
+        let reader_tr = Transition::opacity().springs(SpringPair::new(
+            Spring::smooth(0.18, 0.0),
+            Spring::smooth(0.14, 0.0),
+        ));
+        body = body.child(
+            el().key("reader-shell")
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .transition(reader_tr)
+                .child(reader_view(s, session, cx, &kit, &mut overlays)),
+        );
     } else if s.collections.is_empty() {
-        welcome_view(s, cx, &mut overlays)
+        body = body.child(welcome_view(s, cx, &mut overlays).transition(
+            Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.22, 0.0),
+                Spring::smooth(0.16, 0.0),
+            )),
+        ));
     } else {
         let mut shell = row().key("library-shell").w_full().h_full();
         if !s.sidebar_collapsed {
-            shell = shell.child(sidebar_view(s, cx, &kit, &mut overlays));
+            shell = shell.child(
+                sidebar_view(s, cx, &kit, &mut overlays).transition(
+                    Transition::move_edge(Edge::Leading)
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(
+                            Spring::smooth(0.22, 0.0),
+                            Spring::smooth(0.18, 0.0),
+                        )),
+                ),
+            );
         }
-        shell.child(library_view(s, cx, &kit, &mut overlays))
-    };
+        shell = shell.child(
+            library_view(s, cx, &kit, &mut overlays)
+                .hold_landing_width()
+                .animate_layout(),
+        );
+        body = body.child(
+            shell.transition(Transition::opacity().springs(SpringPair::new(
+                Spring::smooth(0.20, 0.0),
+                Spring::smooth(0.15, 0.0),
+            ))),
+        );
+    }
 
     if let Some(about) = about_modal(s) {
         overlays.push(about);
@@ -329,7 +368,7 @@ fn handle_key(s: &mut AppState, ev: &KeyEvent, tx: &mut Tx) -> bool {
             ReaderKeyCommand::ToggleFullScreen => tx.toggle_full_screen(),
             ReaderKeyCommand::ToggleHelp => r.toggle_help(),
             ReaderKeyCommand::PageEntry => r.begin_page_entry(tx),
-            ReaderKeyCommand::Close => s.close_reader(),
+            ReaderKeyCommand::Close => s.close_reader_tx(tx),
         }
         return true;
     }

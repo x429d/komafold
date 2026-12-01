@@ -1727,3 +1727,372 @@ fn e2e_rotated_pdf_and_archive_rar_normalization() {
         page
     );
 }
+
+#[test]
+fn reader_swipe_momentum_page_turn_animation_and_sidebar_manga_switching() {
+    let dir = TempDir::new("mangla-e2e-polish");
+    let page_png = png_bytes(800, 1200);
+    for (manga_name, count) in [("Alpha", 6), ("Beta", 2)] {
+        let manga_dir = dir.path().join(manga_name);
+        fs::create_dir_all(&manga_dir).unwrap();
+        for i in 1..=count {
+            fs::write(manga_dir.join(format!("{i:02}.png")), &page_png).unwrap();
+        }
+    }
+
+    let mut rt = new_app_runtime((1280.0, 820.0));
+    rt.state.prefs.layout_mode = LayoutMode::Single;
+    rt.state.prefs.fit_mode = FitMode::FitHeight;
+    rt.state.prefs.direction = ReadingDirection::Ltr;
+    rt.state.add_collections(&[dir.path().to_path_buf()]);
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+        if !rt.state.is_scanning() {
+            break;
+        }
+    }
+
+    let alpha = rt.state.mangas()[0].clone();
+    rt.state.open_reader(alpha, None, Some(0), false);
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+        if rt
+            .state
+            .reading
+            .as_ref()
+            .is_some_and(|r| !r.is_loading_chapter)
+        {
+            break;
+        }
+    }
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.title, "Alpha");
+    assert_eq!(rt.state.reading.as_ref().unwrap().current_page_index, 0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().last_turn_forward, None);
+
+    // 1. Directional push helper matches LTR and RTL
+    assert!(ReaderInteraction::comes_from_right(
+        true,
+        ReadingDirection::Ltr
+    ));
+    assert!(!ReaderInteraction::comes_from_right(
+        false,
+        ReadingDirection::Ltr
+    ));
+    assert!(!ReaderInteraction::comes_from_right(
+        true,
+        ReadingDirection::Rtl
+    ));
+    assert!(ReaderInteraction::comes_from_right(
+        false,
+        ReadingDirection::Rtl
+    ));
+
+    // 2. Finger-glued swipe tracking: short drag (< 42pt) sticks to fingers with next page peeking, then springs back
+    let session_id = rt.state.reading.as_ref().unwrap().id;
+    let chapter_id = rt.state.reading.as_ref().unwrap().chapter.id.clone();
+    let spread0_key = format!("spread-{session_id}-{chapter_id}-0");
+    let spread1_key = format!("spread-{session_id}-{chapter_id}-1");
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Began)
+            .precise(true),
+    );
+    // Tiny initial vertical jitter (< 6pt) must not mis-lock the axis to Vertical
+    rt.wheel_event(
+        WheelEvent::new(-0.5, -0.8)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Moved)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(-37.5, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Moved)
+            .precise(true),
+    );
+    rt.frame(1.0 / 60.0);
+    let dragged_rect = rt
+        .presented(&spread0_key)
+        .expect("spread 0 presented while dragging")
+        .0;
+    let peek_rect = rt
+        .presented(&spread1_key)
+        .expect("spread 1 peeks beside spread 0 while dragging")
+        .0;
+    assert!(
+        dragged_rect[0] < -20.0 && dragged_rect[0] > -50.0,
+        "spread must follow fingers while dragging before release, rect={dragged_rect:?}"
+    );
+    assert!(
+        peek_rect[0] > 1200.0 && peek_rect[0] < 1280.0,
+        "next spread must peek at vp_w + gap + drag_x, peek_rect={peek_rect:?}"
+    );
+    assert_eq!(rt.state.reading.as_ref().unwrap().current_page_index, 0);
+
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Ended)
+            .precise(true),
+    );
+    pump_frames(&mut rt, 25, 0.02);
+    let rebound_rect = rt
+        .presented(&spread0_key)
+        .expect("spread 0 rebounds after cancelled swipe")
+        .0;
+    assert!(
+        rebound_rect[0].abs() < 1.0,
+        "cancelled swipe must spring back to x=0, rect={rebound_rect:?}"
+    );
+    assert_eq!(rt.state.reading.as_ref().unwrap().current_page_index, 0);
+
+    // 3. Single fast trackpad swipe with heavy momentum turns ONLY 1 page (never 2-3)
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Began)
+            .precise(true),
+    );
+    for dx in [-24.0, -45.0, -52.0, -40.0] {
+        rt.wheel_event(
+            WheelEvent::new(dx, -2.0)
+                .at(640.0, 410.0)
+                .phase(GesturePhase::Moved)
+                .precise(true),
+        );
+    }
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Ended)
+            .precise(true),
+    );
+    // Momentum tail immediately following lift must not flip additional pages
+    rt.wheel_event(
+        WheelEvent::new(-38.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Began)
+            .momentum(true)
+            .precise(true),
+    );
+    for dx in [-48.0, -36.0, -28.0] {
+        rt.wheel_event(
+            WheelEvent::new(dx, 0.0)
+                .at(640.0, 410.0)
+                .phase(GesturePhase::Moved)
+                .momentum(true)
+                .precise(true),
+        );
+    }
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Ended)
+            .momentum(true)
+            .precise(true),
+    );
+    rt.frame(1.0 / 60.0);
+    assert_eq!(
+        rt.state.reading.as_ref().unwrap().current_page_index,
+        1,
+        "one swipe + momentum must advance exactly 1 page"
+    );
+    assert_eq!(
+        rt.state.reading.as_ref().unwrap().last_turn_forward,
+        Some(true)
+    );
+
+    // Mid-turn animation: the new spread slides in from the right (x > 0) and settles at x = 0
+    let spread_key = format!("spread-{session_id}-{chapter_id}-1");
+    rt.frame(0.04);
+    let mid_turn_rect = rt
+        .presented(&spread_key)
+        .expect("entering spread is presented")
+        .0;
+    assert!(
+        mid_turn_rect[0] > 10.0,
+        "entering spread should still be sliding in from right at 0.04s, rect={mid_turn_rect:?}"
+    );
+    pump_frames(&mut rt, 15, 0.02);
+    let settled_rect = rt
+        .presented(&spread_key)
+        .expect("settled spread is presented")
+        .0;
+    assert!(
+        settled_rect[0].abs() < 1.0,
+        "entering spread should settle at x=0, rect={settled_rect:?}"
+    );
+
+    // 4. Light quick flick (< 42pt before lift, completed by momentum) turns exactly 1 page
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Began)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(-28.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Moved)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Ended)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(-22.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Began)
+            .momentum(true)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(-35.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Moved)
+            .momentum(true)
+            .precise(true),
+    );
+    rt.wheel_event(
+        WheelEvent::new(0.0, 0.0)
+            .at(640.0, 410.0)
+            .phase(GesturePhase::Ended)
+            .momentum(true)
+            .precise(true),
+    );
+    pump_frames(&mut rt, 15, 0.02);
+    assert_eq!(
+        rt.state.reading.as_ref().unwrap().current_page_index,
+        2,
+        "light flick rescued by momentum must advance exactly 1 page"
+    );
+
+    // 5. All page & chapter/manga navigation controls live in one aligned row, and returning restores page 2
+    rt.update(|s, tx| {
+        if let Some(r) = &mut s.reading {
+            r.chrome.toggle_side(tx);
+        }
+    });
+    pump_frames(&mut rt, 20, 1.0 / 60.0);
+
+    let prev_btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-prev-ch"))
+        .expect("sidebar-prev-ch present");
+    let left_btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-left-nav"))
+        .expect("sidebar-left-nav present");
+    let goto_btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-goto-page"))
+        .expect("sidebar-goto-page present");
+    let right_btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-right-nav"))
+        .expect("sidebar-right-nav present");
+    let next_btn = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-next-ch"))
+        .expect("sidebar-next-ch present");
+    for other in [&left_btn, &goto_btn, &right_btn, &next_btn] {
+        assert!(
+            (prev_btn.rect[1] - other.rect[1]).abs() < 8.0,
+            "page and chapter/manga controls should share one row: prev={:?}, other={:?}",
+            prev_btn.rect,
+            other.rect
+        );
+    }
+    assert!(
+        !prev_btn.focusable && prev_btn.opacity < 0.5,
+        "first manga in collection should disable prev button: focusable={}, opacity={}",
+        prev_btn.focusable,
+        prev_btn.opacity
+    );
+    assert!(
+        next_btn.focusable && next_btn.opacity > 0.9,
+        "single-chapter manga with next manga in collection must enable next button: focusable={}, opacity={}",
+        next_btn.focusable,
+        next_btn.opacity
+    );
+
+    click_element(&mut rt, "sidebar-next-ch");
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+        if rt
+            .state
+            .reading
+            .as_ref()
+            .is_some_and(|r| !r.is_loading_chapter && r.manga.title == "Beta")
+        {
+            break;
+        }
+    }
+    pump_frames(&mut rt, 20, 1.0 / 60.0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.title, "Beta");
+    assert_eq!(rt.state.selected_manga_id.as_deref(), Some("Beta"));
+
+    let prev_btn_beta = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-prev-ch"))
+        .expect("sidebar-prev-ch on Beta");
+    let next_btn_beta = rt
+        .elements()
+        .into_iter()
+        .find(|e| e.key.as_deref() == Some("sidebar-next-ch"))
+        .expect("sidebar-next-ch on Beta");
+    assert!(
+        prev_btn_beta.focusable && prev_btn_beta.opacity > 0.9,
+        "second manga in collection must enable prev button in sidebar: focusable={}, opacity={}",
+        prev_btn_beta.focusable,
+        prev_btn_beta.opacity
+    );
+    assert!(
+        !next_btn_beta.focusable && next_btn_beta.opacity < 0.5,
+        "last manga in collection should disable next button: focusable={}, opacity={}",
+        next_btn_beta.focusable,
+        next_btn_beta.opacity
+    );
+
+    click_element(&mut rt, "sidebar-prev-ch");
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+        if rt
+            .state
+            .reading
+            .as_ref()
+            .is_some_and(|r| !r.is_loading_chapter && r.manga.title == "Alpha")
+        {
+            break;
+        }
+    }
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.title, "Alpha");
+    assert_eq!(
+        rt.state.reading.as_ref().unwrap().current_page_index,
+        2,
+        "returning to Alpha via sidebar must restore the page the user was on (page 2), not the last page"
+    );
+
+    // 6. End-of-chapter pill appears on last page of single-chapter Alpha and opens Beta
+    rt.update(|s, tx| s.reading.as_mut().unwrap().go_to_page(5, tx));
+    pump_frames(&mut rt, 4, 1.0 / 60.0);
+    assert!(
+        rt.find("end-of-chapter-pill").is_some(),
+        "end-of-chapter pill should appear when another manga follows in the collection"
+    );
+}

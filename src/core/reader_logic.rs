@@ -278,6 +278,12 @@ impl ReaderInteraction {
         }
     }
 
+    /// In RTL the next page enters from the left, so the push direction is
+    /// mirrored relative to LTR.
+    pub fn comes_from_right(moving_forward: bool, direction: ReadingDirection) -> bool {
+        moving_forward != (direction == ReadingDirection::Rtl)
+    }
+
     #[allow(dead_code)]
     pub fn scroll_axis(delta_x: f32, delta_y: f32) -> ReaderScrollAxis {
         if !delta_x.is_finite() || !delta_y.is_finite() {

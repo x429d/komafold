@@ -99,6 +99,12 @@ impl DecodeWorkerPool {
         guard.push_back(Box::new(f));
         self.cv.notify_one();
     }
+
+    fn spawn_front(&self, f: impl FnOnce() + Send + 'static) {
+        let mut guard = self.queue.lock().unwrap_or_else(|e| e.into_inner());
+        guard.push_front(Box::new(f));
+        self.cv.notify_one();
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,15 +338,20 @@ impl ImagePrefetcher {
 
     pub fn shared() -> &'static Self {
         static INST: OnceLock<ImagePrefetcher> = OnceLock::new();
-        INST.get_or_init(|| ImagePrefetcher {
-            cache: Mutex::new(HashMap::new()),
-            in_flight: Mutex::new(HashSet::new()),
-            speculative_wanted: Mutex::new(HashSet::new()),
-            epoch: Mutex::new(0),
-            tick: Mutex::new(0),
-            pool: DecodeWorkerPool::new(2, "mangla-page"),
-            image_cache: Mutex::new(None),
-            waker: Mutex::new(None),
+        INST.get_or_init(|| {
+            let workers = std::thread::available_parallelism()
+                .map(|n| n.get().clamp(2, 4))
+                .unwrap_or(2);
+            ImagePrefetcher {
+                cache: Mutex::new(HashMap::new()),
+                in_flight: Mutex::new(HashSet::new()),
+                speculative_wanted: Mutex::new(HashSet::new()),
+                epoch: Mutex::new(0),
+                tick: Mutex::new(0),
+                pool: DecodeWorkerPool::new(workers, "mangla-page"),
+                image_cache: Mutex::new(None),
+                waker: Mutex::new(None),
+            }
         })
     }
 
@@ -488,7 +499,7 @@ impl ImagePrefetcher {
             return;
         }
         let spawn_epoch = *self.epoch.lock().unwrap_or_else(|e| e.into_inner());
-        self.pool.spawn(move || {
+        let job = move || {
             let prefetcher = ImagePrefetcher::shared();
             let current_epoch = *prefetcher.epoch.lock().unwrap_or_else(|e| e.into_inner());
             if current_epoch != spawn_epoch {
@@ -562,7 +573,12 @@ impl ImagePrefetcher {
             {
                 waker();
             }
-        });
+        };
+        if speculative {
+            self.pool.spawn(job);
+        } else {
+            self.pool.spawn_front(job);
+        }
     }
 
     fn evict_lru(map: &mut HashMap<String, CachedPage>) {

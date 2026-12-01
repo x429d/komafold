@@ -5,13 +5,13 @@ use crate::state::AppState;
 use crate::state::reading_session::ReadingSession;
 use crate::ui::theme::{Theme, icons, window_traffic_lights};
 use rune::{
-    Align, Color, Cursor, Cx, Drag, El, Icon, Phase, PointerEvent, SurfaceFit, Tx, col, el, icon,
-    row, spacer, text,
+    Align, Color, Cursor, Cx, Drag, El, Icon, Phase, PointerEvent, Spring, SpringPair, SurfaceFit,
+    Transition, Tx, col, el, icon, row, spacer, text,
 };
 
 pub const SIDEBAR_WIDTH: f32 = 250.0;
 
-pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
+pub fn reader_sidebar(s: &AppState, session: &ReadingSession, cx: &Cx<AppState>) -> El {
     let is_full_screen = cx.is_full_screen();
     let insets = cx.chrome_insets();
     let header_h = if cfg!(target_os = "macos") {
@@ -39,7 +39,7 @@ pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>
         .gap(14.0)
         .child(top_row(session))
         .child(chapter_row(session))
-        .child(scrubber_section(session))
+        .child(scrubber_section(s, session))
         .child(layout_section(session))
         .child(fit_section(session));
 
@@ -56,6 +56,7 @@ pub fn reader_sidebar(_s: &AppState, session: &ReadingSession, cx: &Cx<AppState>
         .fill(Theme::BACKGROUND_DEEP)
         .border_sides([0.0, 1.0, 0.0, 0.0], Theme::STROKE)
         .shadow(8.0, 22.0, Theme::rgba(0.0, 0.0, 0.0, 0.48))
+        .cache()
         .on_hover_change(|s: &mut AppState, hovering, tx| {
             let mut visibility_changed = false;
             if let Some(r) = &mut s.reading {
@@ -85,10 +86,12 @@ fn top_row(session: &ReadingSession) -> El {
                 .px(9.0)
                 .py(5.0)
                 .radius(8.0)
+                .press_scale(0.97)
+                .press_motion(Theme::SNAPPY, Theme::SNAPPY)
                 .fill(Theme::rgba(1.0, 1.0, 1.0, 0.06))
                 .hover(Theme::rgba(1.0, 1.0, 1.0, 0.11))
                 .border(1.0, Theme::STROKE)
-                .on_press(|s: &mut AppState| s.close_reader())
+                .on_press_tx(|s: &mut AppState, tx| s.close_reader_tx(tx))
                 .child(
                     row()
                         .gap(5.0)
@@ -99,6 +102,11 @@ fn top_row(session: &ReadingSession) -> El {
                             text(t(LocKey::Library))
                                 .font(Theme::ui_font(11.5, 600.0))
                                 .color(Theme::TEXT_PRIMARY),
+                        )
+                        .child(
+                            text("Esc")
+                                .font(Theme::mono_font(9.0, 600.0))
+                                .color(Theme::TEXT_TERTIARY),
                         ),
                 ),
         )
@@ -117,80 +125,49 @@ fn top_row(session: &ReadingSession) -> El {
 }
 
 fn chapter_row(session: &ReadingSession) -> El {
-    let total_chapters = session.manga.chapters.len();
-    let current_idx = session
-        .manga
-        .chapters
-        .iter()
-        .position(|c| c.id == session.chapter.id)
-        .unwrap_or(0);
-    let can_prev = current_idx > 0;
-    let can_next = current_idx + 1 < total_chapters;
-
-    col().w_full().gap(6.0).child(
-        row()
-            .w_full()
-            .gap(6.0)
-            .items_center()
-            .child(
-                el().key("sidebar-chapter-picker")
-                    .role("button")
-                    .label(t(LocKey::ChapterPickerHelp))
-                    .help(t(LocKey::ChapterPickerHelp))
-                    .focusable(true)
-                    .cursor(Cursor::Pointer)
-                    .grow(1.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .px(9.0)
-                    .py(6.0)
-                    .radius(8.0)
-                    .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
-                    .hover(Theme::rgba(1.0, 1.0, 1.0, 0.10))
-                    .border(1.0, Theme::STROKE)
-                    .on_press_tx(|s: &mut AppState, tx| {
-                        if let Some(r) = &mut s.reading {
-                            r.toggle_chapter_picker(tx);
-                        }
-                    })
-                    .child(
-                        row()
-                            .w_full()
-                            .items_center()
-                            .gap(6.0)
-                            .a11y_hidden()
-                            .child(
-                                text(session.chapter.title.clone())
-                                    .key("reader-sidebar-chapter-title")
-                                    .font(Theme::ui_font(12.5, 600.0))
-                                    .color(Theme::TEXT_PRIMARY)
-                                    .truncate()
-                                    .grow(1.0)
-                                    .shrink()
-                                    .min_w(0.0)
-                                    .help_when_truncated(session.chapter.title.clone()),
-                            )
-                            .child(icon(&icons::CHEVRON_UP_DOWN, 11.0).color(Theme::TEXT_TERTIARY)),
-                    ),
-            )
-            .child(small_icon_btn(
-                "sidebar-prev-ch",
-                &icons::BACKWARD_END,
-                t(LocKey::PreviousChapterHelp),
-                can_prev,
-                |s, tx| s.reader_previous_chapter(tx),
-            ))
-            .child(small_icon_btn(
-                "sidebar-next-ch",
-                &icons::FORWARD_END,
-                t(LocKey::NextChapterHelp),
-                can_next,
-                |s, tx| s.reader_next_chapter(tx),
-            )),
-    )
+    el().key("sidebar-chapter-picker")
+        .role("button")
+        .label(t(LocKey::ChapterPickerHelp))
+        .help(t(LocKey::ChapterPickerHelp))
+        .focusable(true)
+        .cursor(Cursor::Pointer)
+        .w_full()
+        .min_w(0.0)
+        .px(9.0)
+        .py(6.0)
+        .radius(8.0)
+        .press_scale(0.98)
+        .press_motion(Theme::SNAPPY, Theme::SNAPPY)
+        .fill(Theme::rgba(1.0, 1.0, 1.0, 0.05))
+        .hover(Theme::rgba(1.0, 1.0, 1.0, 0.10))
+        .border(1.0, Theme::STROKE)
+        .on_press_tx(|s: &mut AppState, tx| {
+            if let Some(r) = &mut s.reading {
+                r.toggle_chapter_picker(tx);
+            }
+        })
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .gap(6.0)
+                .a11y_hidden()
+                .child(
+                    text(session.chapter.title.clone())
+                        .key("reader-sidebar-chapter-title")
+                        .font(Theme::ui_font(12.5, 600.0))
+                        .color(Theme::TEXT_PRIMARY)
+                        .truncate()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0)
+                        .help_when_truncated(session.chapter.title.clone()),
+                )
+                .child(icon(&icons::CHEVRON_UP_DOWN, 11.0).color(Theme::TEXT_TERTIARY)),
+        )
 }
 
-fn scrubber_section(session: &ReadingSession) -> El {
+fn scrubber_section(s: &AppState, session: &ReadingSession) -> El {
     let total = session.total_pages();
     let current = session.current_page_index;
     let max_idx = total.saturating_sub(1).max(1) as f32;
@@ -273,13 +250,22 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 .w((track_w * progress).max(4.0))
                 .h(4.0)
                 .radius(2.0)
-                .fill(Theme::ACCENT),
+                .linear_gradient(
+                    std::f32::consts::FRAC_PI_2,
+                    [(0.0, Theme::ACCENT_SOFT), (1.0, Theme::ACCENT)],
+                ),
         )
         .child(
             // Thumb
             el().absolute((track_w * progress - 6.0).clamp(0.0, track_w - 12.0), 5.0)
                 .size(12.0, 12.0)
                 .radius(6.0)
+                .scale(if session.scrubber_hovering || session.scrubber_dragging {
+                    1.22
+                } else {
+                    1.0
+                })
+                .scale_motion(Theme::SNAPPY)
                 .fill(Color::WHITE)
                 .shadow(2.0, 6.0, Theme::rgba(0.0, 0.0, 0.0, 0.45)),
         );
@@ -302,6 +288,7 @@ fn scrubber_section(session: &ReadingSession) -> El {
         };
 
         let preview_card = col()
+            .key("scrubber-preview-card")
             .absolute(left, -(card_h + 10.0))
             .w(card_w)
             .padding(4.0)
@@ -310,6 +297,11 @@ fn scrubber_section(session: &ReadingSession) -> El {
             .fill(Theme::PANEL_STRONG)
             .border(1.0, Theme::STROKE_STRONG)
             .shadow(8.0, 20.0, Theme::rgba(0.0, 0.0, 0.0, 0.65))
+            .transition(
+                Transition::scale(0.94)
+                    .combined(Transition::opacity())
+                    .springs(SpringPair::new(Theme::SNAPPY, Spring::smooth(0.12, 0.0))),
+            )
             .child(
                 el().w_full()
                     .h(card_h - 24.0)
@@ -337,10 +329,24 @@ fn scrubber_section(session: &ReadingSession) -> El {
         session.spread_index + 1 < session.spreads.len()
     };
 
+    let can_prev_ch = s
+        .previous_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
+    let can_next_ch = s
+        .next_reading_target(&session.manga.id, &session.chapter.id)
+        .is_some();
+
     let nav_row = row()
         .w_full()
         .items_center()
-        .gap(6.0)
+        .gap(5.0)
+        .child(small_icon_btn(
+            "sidebar-prev-ch",
+            &icons::BACKWARD_END,
+            t(LocKey::PreviousChapterHelp),
+            can_prev_ch,
+            |s, tx| s.reader_previous_chapter(tx),
+        ))
         .child(small_icon_btn(
             "sidebar-left-nav",
             &icons::CHEVRON_LEFT,
@@ -362,6 +368,8 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 .focusable(true)
                 .cursor(Cursor::Pointer)
                 .grow(1.0)
+                .shrink()
+                .min_w(0.0)
                 .py(4.0)
                 .radius(6.0)
                 .hover(Theme::rgba(1.0, 1.0, 1.0, 0.06))
@@ -372,10 +380,11 @@ fn scrubber_section(session: &ReadingSession) -> El {
                 })
                 .child(
                     text(session.current_page_label())
-                        .font(Theme::mono_font(11.5, 600.0))
+                        .font(Theme::mono_font(10.5, 600.0))
                         .color(Theme::TEXT_PRIMARY)
                         .w_full()
-                        .align(Align::Center),
+                        .align(Align::Center)
+                        .truncate(),
                 ),
         )
         .child(small_icon_btn(
@@ -390,6 +399,13 @@ fn scrubber_section(session: &ReadingSession) -> El {
             move |s, tx| {
                 s.reader_step(!is_rtl, tx);
             },
+        ))
+        .child(small_icon_btn(
+            "sidebar-next-ch",
+            &icons::FORWARD_END,
+            t(LocKey::NextChapterHelp),
+            can_next_ch,
+            |s, tx| s.reader_next_chapter(tx),
         ));
 
     col()
@@ -421,53 +437,60 @@ fn layout_section(session: &ReadingSession) -> El {
             LayoutMode::Webtoon => (&icons::LAYOUT_WEBTOON, LocKey::LayoutWebtoon),
         };
         let label = t(key);
+        let mut seg = el()
+            .key(format!("mode-{:?}", mode))
+            .role("button")
+            .label(label)
+            .help(label)
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .grow(1.0)
+            .py(6.0)
+            .radius(6.0)
+            .center()
+            .hover(if active {
+                Color::TRANSPARENT
+            } else {
+                Theme::rgba(1.0, 1.0, 1.0, 0.05)
+            })
+            .on_press_tx(move |s: &mut AppState, tx| {
+                if let Some(r) = &mut s.reading {
+                    r.set_layout_mode(mode, &mut s.prefs, tx);
+                }
+            });
+        if active {
+            seg = seg.child(
+                el().key("reader-layout-pill")
+                    .matched("reader-layout-pill")
+                    .matched_in_place()
+                    .matched_motion(Theme::SNAPPY)
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(6.0)
+                    .fill(Theme::PANEL_STRONG),
+            );
+        }
         segs = segs.child(
-            el().key(format!("mode-{:?}", mode))
-                .role("button")
-                .label(label)
-                .help(label)
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .grow(1.0)
-                .py(6.0)
-                .radius(6.0)
-                .center()
-                .fill(if active {
-                    Theme::PANEL_STRONG
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if active {
-                    Color::TRANSPARENT
-                } else {
-                    Theme::rgba(1.0, 1.0, 1.0, 0.05)
-                })
-                .on_press_tx(move |s: &mut AppState, tx| {
-                    if let Some(r) = &mut s.reading {
-                        r.set_layout_mode(mode, &mut s.prefs, tx);
-                    }
-                })
-                .child(
-                    row()
-                        .gap(4.0)
-                        .items_center()
-                        .a11y_hidden()
-                        .child(icon(ic, 11.5).color(if active {
-                            Theme::ACCENT
-                        } else {
-                            Theme::TEXT_SECONDARY
-                        }))
-                        .child(
-                            text(label)
-                                .font(Theme::ui_font(10.5, if active { 600.0 } else { 500.0 }))
-                                .color(if active {
-                                    Theme::TEXT_PRIMARY
-                                } else {
-                                    Theme::TEXT_SECONDARY
-                                })
-                                .truncate(),
-                        ),
-                ),
+            seg.child(
+                row()
+                    .gap(4.0)
+                    .items_center()
+                    .a11y_hidden()
+                    .child(icon(ic, 11.5).color(if active {
+                        Theme::ACCENT
+                    } else {
+                        Theme::TEXT_SECONDARY
+                    }))
+                    .child(
+                        text(label)
+                            .font(Theme::ui_font(10.5, if active { 600.0 } else { 500.0 }))
+                            .color(if active {
+                                Theme::TEXT_PRIMARY
+                            } else {
+                                Theme::TEXT_SECONDARY
+                            })
+                            .truncate(),
+                    ),
+            ),
         );
     }
 
@@ -499,42 +522,49 @@ fn fit_section(session: &ReadingSession) -> El {
             FitMode::FitWidth => LocKey::FitWidth,
             FitMode::Original => LocKey::FitOriginal,
         });
+        let mut seg = el()
+            .key(format!("fit-{:?}", fit))
+            .role("button")
+            .label(full_label)
+            .help(t(LocKey::FitModeHelp))
+            .focusable(true)
+            .cursor(Cursor::Pointer)
+            .grow(1.0)
+            .py(5.0)
+            .radius(6.0)
+            .center()
+            .hover(if active {
+                Color::TRANSPARENT
+            } else {
+                Theme::rgba(1.0, 1.0, 1.0, 0.05)
+            })
+            .on_press_tx(move |s: &mut AppState, tx| {
+                if let Some(r) = &mut s.reading {
+                    r.set_fit_mode(fit, &mut s.prefs, tx);
+                }
+            });
+        if active {
+            seg = seg.child(
+                el().key("reader-fit-pill")
+                    .matched("reader-fit-pill")
+                    .matched_in_place()
+                    .matched_motion(Theme::SNAPPY)
+                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                    .radius(6.0)
+                    .fill(Theme::PANEL_STRONG),
+            );
+        }
         segs = segs.child(
-            el().key(format!("fit-{:?}", fit))
-                .role("button")
-                .label(full_label)
-                .help(t(LocKey::FitModeHelp))
-                .focusable(true)
-                .cursor(Cursor::Pointer)
-                .grow(1.0)
-                .py(5.0)
-                .radius(6.0)
-                .center()
-                .fill(if active {
-                    Theme::PANEL_STRONG
-                } else {
-                    Color::TRANSPARENT
-                })
-                .hover(if active {
-                    Color::TRANSPARENT
-                } else {
-                    Theme::rgba(1.0, 1.0, 1.0, 0.05)
-                })
-                .on_press_tx(move |s: &mut AppState, tx| {
-                    if let Some(r) = &mut s.reading {
-                        r.set_fit_mode(fit, &mut s.prefs, tx);
-                    }
-                })
-                .child(
-                    text(label)
-                        .font(Theme::ui_font(11.0, if active { 600.0 } else { 500.0 }))
-                        .color(if active {
-                            Theme::TEXT_PRIMARY
-                        } else {
-                            Theme::TEXT_SECONDARY
-                        })
-                        .a11y_hidden(),
-                ),
+            seg.child(
+                text(label)
+                    .font(Theme::ui_font(11.0, if active { 600.0 } else { 500.0 }))
+                    .color(if active {
+                        Theme::TEXT_PRIMARY
+                    } else {
+                        Theme::TEXT_SECONDARY
+                    })
+                    .a11y_hidden(),
+            ),
         );
     }
 
@@ -741,6 +771,8 @@ fn small_icon_btn(
         b = b
             .focusable(true)
             .cursor(Cursor::Pointer)
+            .press_scale(0.94)
+            .press_motion(Theme::SNAPPY, Theme::SNAPPY)
             .hover(Theme::rgba(1.0, 1.0, 1.0, 0.11))
             .on_press_tx(on_press);
     }

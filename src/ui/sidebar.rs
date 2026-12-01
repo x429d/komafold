@@ -3,8 +3,8 @@ use crate::models::{LibraryFilter, MangaCollection};
 use crate::state::AppState;
 use crate::ui::theme::{Theme, icons, sidebar_toggle_button, window_traffic_lights, wordmark};
 use rune::{
-    Color, Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Tx, col, el, icon, row, spacer, text,
-    text_input,
+    Color, Cursor, Cx, El, Icon, PointerPress, ScrollSpec, Spring, SpringPair, Transition, Tx, col,
+    el, icon, row, spacer, text, text_input,
 };
 use rune_kit::{Kit, Menu, MenuItem};
 
@@ -161,7 +161,7 @@ fn filter_section(s: &AppState) -> El {
 fn filter_row(s: &AppState, filter: LibraryFilter, ic: &'static Icon, label: &str) -> El {
     let active = s.filter == filter;
     let count = s.filter_count(filter);
-    row()
+    let mut r = row()
         .key(match filter {
             LibraryFilter::All => "filter-all",
             LibraryFilter::Reading => "filter-reading",
@@ -177,49 +177,51 @@ fn filter_row(s: &AppState, filter: LibraryFilter, ic: &'static Icon, label: &st
         .radius(7.0)
         .items_center()
         .gap(8.0)
-        .fill(if active {
-            Theme::PANEL_STRONG
-        } else {
-            Color::TRANSPARENT
-        })
+        .motion(Theme::SNAPPY)
         .hover(if active {
             Color::TRANSPARENT
         } else {
             Theme::rgba(1.0, 1.0, 1.0, 0.04)
         })
-        .border(
-            1.0,
-            if active {
-                Theme::STROKE
+        .on_press(move |s: &mut AppState| s.set_filter(filter));
+
+    if active {
+        r = r.child(
+            el().key("library-filter-pill")
+                .matched("library-filter-pill")
+                .matched_in_place()
+                .matched_motion(Theme::SNAPPY)
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .radius(7.0)
+                .fill(Theme::PANEL_STRONG)
+                .border(1.0, Theme::STROKE),
+        );
+    }
+
+    r.child(icon(ic, 13.0).color(if active {
+        Theme::ACCENT
+    } else {
+        Theme::TEXT_TERTIARY
+    }))
+    .child(
+        text(label)
+            .font(Theme::ui_font(12.5, if active { 600.0 } else { 500.0 }))
+            .color(if active {
+                Theme::TEXT_PRIMARY
             } else {
-                Color::TRANSPARENT
-            },
-        )
-        .on_press(move |s: &mut AppState| s.set_filter(filter))
-        .child(icon(ic, 13.0).color(if active {
-            Theme::ACCENT
-        } else {
-            Theme::TEXT_TERTIARY
-        }))
-        .child(
-            text(label)
-                .font(Theme::ui_font(12.5, if active { 600.0 } else { 500.0 }))
-                .color(if active {
-                    Theme::TEXT_PRIMARY
-                } else {
-                    Theme::TEXT_SECONDARY
-                })
-                .grow(1.0),
-        )
-        .child(
-            text(count.to_string())
-                .font(Theme::mono_font(11.0, 500.0))
-                .color(if active {
-                    Theme::TEXT_SECONDARY
-                } else {
-                    Theme::TEXT_TERTIARY
-                }),
-        )
+                Theme::TEXT_SECONDARY
+            })
+            .grow(1.0),
+    )
+    .child(
+        text(count.to_string())
+            .font(Theme::mono_font(11.0, 500.0))
+            .color(if active {
+                Theme::TEXT_SECONDARY
+            } else {
+                Theme::TEXT_TERTIARY
+            }),
+    )
 }
 
 fn collections_section(s: &AppState, kit: &Kit, overlays: &mut Vec<El>) -> El {
@@ -289,7 +291,7 @@ fn collection_row(
         collection.mangas.len().to_string()
     };
 
-    let trigger = row()
+    let mut trigger = row()
         .key(format!("col-{id}"))
         .role("button")
         .label(collection.name.clone())
@@ -301,8 +303,9 @@ fn collection_row(
         .radius(7.0)
         .items_center()
         .gap(8.0)
+        .motion(Theme::SNAPPY)
         .fill(if selected {
-            Theme::PANEL_STRONG
+            Theme::ACCENT.alpha(0.13)
         } else {
             Color::TRANSPARENT
         })
@@ -314,7 +317,7 @@ fn collection_row(
         .border(
             1.0,
             if selected {
-                Theme::STROKE
+                Theme::ACCENT.alpha(0.22)
             } else {
                 Color::TRANSPARENT
             },
@@ -323,7 +326,24 @@ fn collection_row(
         .on_secondary_press(move |s: &mut AppState, press: PointerPress, _tx: &mut Tx| {
             s.close_menus();
             s.collection_context_menu = Some((id, [press.x, press.y]));
-        })
+        });
+
+    if selected {
+        trigger = trigger.child(
+            el().key(format!("col-indicator-{id}"))
+                .pin(Some(0.0), Some(7.0), None, Some(7.0))
+                .w(3.0)
+                .radius(1.5)
+                .fill(Theme::ACCENT)
+                .transition(
+                    Transition::scale(0.8)
+                        .combined(Transition::opacity())
+                        .springs(SpringPair::new(Theme::SNAPPY, Spring::smooth(0.14, 0.0))),
+                ),
+        );
+    }
+
+    let trigger = trigger
         .child(
             icon(
                 if unavailable {

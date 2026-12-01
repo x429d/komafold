@@ -2,7 +2,10 @@ use crate::core::image_pipeline::{ImagePrefetcher, MetadataProbe, PageImageLoade
 use crate::core::localization::{LocKey, tf1};
 use crate::core::ordering::{ChapterIndex, IndexedChapter};
 use crate::core::persistence::AppPreferences;
-use crate::core::reader_logic::{PageLayoutCalculator, SpreadBuilder, WebtoonStripLayout};
+use crate::core::reader_logic::{
+    PageLayoutCalculator, ReaderInteraction, ReaderScrollAxis, ReaderSideZone, SpreadBuilder,
+    WebtoonStripLayout,
+};
 use crate::models::{
     ChapterItem, FitMode, LayoutMode, MangaItem, MangaProgress, PageRenderQuality, PageSlot,
     PageSource, ReaderSpread, ReadingDirection,
@@ -154,6 +157,7 @@ pub struct ReadingSession {
     pub spread_index: usize,
     pub current_page_index: usize,
     pub is_loading_chapter: bool,
+    pub last_turn_forward: Option<bool>,
 
     // Zoom & pan camera (single/spread & webtoon)
     pub zoom: f32,
@@ -169,11 +173,22 @@ pub struct ReadingSession {
 
     // Drag / swipe / wheel gesture accumulators
     pub drag_pan_start: [f32; 2],
+    pub is_dragging_pan: bool,
+    pub pointer_zone: ReaderSideZone,
     pub last_pointer_viewport: [f32; 2],
-    pub swipe_accum: f32,
-    pub swipe_fired: bool,
+    pub turn_offset: Live<[f32; 2]>,
+    pub exiting_spread: Option<(usize, f32)>,
+    pub peek_direction: Option<bool>,
+    turn_glide: Option<TurnGlide>,
     pub wheel_accum: f32,
+    pub wheel_gesture_dx: f32,
+    pub wheel_gesture_dy: f32,
+    pub wheel_last_dy: f32,
+    pub wheel_momentum_accum: f32,
     pub wheel_fired: bool,
+    pub wheel_in_phased_gesture: bool,
+    pub wheel_gesture_axis: Option<ReaderScrollAxis>,
+    pub wheel_last_event: Option<Instant>,
     pub last_wheel_step: Option<Instant>,
 
     // Chrome & overlays
@@ -210,7 +225,16 @@ struct ZoomGlide {
     anchor_viewport: [f32; 2],
 }
 
+#[derive(Clone, Copy, Debug)]
+struct TurnGlide {
+    start_time: f64,
+    duration: f64,
+    from_x: f32,
+    to_x: f32,
+}
+
 impl ReadingSession {
+    pub const TURN_PAGE_GAP: f32 = 16.0;
     const PROGRESS_DELAY: Duration = Duration::from_millis(280);
     const TOAST_DURATION: Duration = Duration::from_millis(2400);
 
@@ -234,6 +258,7 @@ impl ReadingSession {
             spread_index: 0,
             current_page_index: 0,
             is_loading_chapter: true,
+            last_turn_forward: None,
             zoom: 1.0,
             pan: [0.0, 0.0],
             live_zoom: Live::new(1.0),
@@ -243,11 +268,22 @@ impl ReadingSession {
             last_tracked_scroll_y: 0.0,
             zoom_glide: None,
             drag_pan_start: [0.0, 0.0],
+            is_dragging_pan: false,
+            pointer_zone: ReaderSideZone::Middle,
             last_pointer_viewport: [640.0, 410.0],
-            swipe_accum: 0.0,
-            swipe_fired: false,
+            turn_offset: Live::new([0.0, 0.0]),
+            exiting_spread: None,
+            peek_direction: None,
+            turn_glide: None,
             wheel_accum: 0.0,
+            wheel_gesture_dx: 0.0,
+            wheel_gesture_dy: 0.0,
+            wheel_last_dy: 0.0,
+            wheel_momentum_accum: 0.0,
             wheel_fired: false,
+            wheel_in_phased_gesture: false,
+            wheel_gesture_axis: None,
+            wheel_last_event: None,
             last_wheel_step: None,
             chrome: ReaderChromeState::default(),
             toast: None,
@@ -274,6 +310,7 @@ impl ReadingSession {
         self.metadata_generation = self.metadata_generation.wrapping_add(1);
         let generation = self.metadata_generation;
         self.is_loading_chapter = true;
+        self.last_turn_forward = None;
         let pages = self.chapter.pages.clone();
         let sources: Vec<PageSource> = pages.iter().map(|p| p.source.clone()).collect();
         let (tx, rx) = mpsc::channel();
@@ -338,6 +375,7 @@ impl ReadingSession {
         {
             self.toast_deadline = None;
             if self.toast.take().is_some() {
+                tx.animated();
                 changed = true;
             }
         }
@@ -351,10 +389,12 @@ impl ReadingSession {
         }
 
         if let Some(glide) = self.zoom_glide {
+            let prev_quality = self.render_quality();
             let elapsed = (clock - glide.start_time).max(0.0);
             let t = (elapsed / glide.duration).clamp(0.0, 1.0) as f32;
             let eased = 1.0 - (1.0 - t).powi(3);
             let z = glide.from_zoom + (glide.to_zoom - glide.from_zoom) * eased;
+            let mut needs_commit = true;
             if self.layout_mode == LayoutMode::Webtoon {
                 let next_scroll = self.webtoon_scroll_for_zoom(
                     glide.from_zoom,
@@ -367,13 +407,38 @@ impl ReadingSession {
                 let px = glide.from_pan[0] + (glide.to_pan[0] - glide.from_pan[0]) * eased;
                 let py = glide.from_pan[1] + (glide.to_pan[1] - glide.from_pan[1]) * eased;
                 self.set_camera(z, [px, py]);
+                needs_commit = t >= 1.0
+                    || self.chrome.is_side_visible
+                    || self.render_quality() != prev_quality;
             }
             if t >= 1.0 {
                 self.zoom_glide = None;
             } else {
-                tx.wake_after(Duration::from_millis(8));
+                tx.wake_after(Duration::from_millis(6));
             }
-            changed = true;
+            if needs_commit {
+                changed = true;
+            }
+        }
+
+        if let Some(glide) = self.turn_glide {
+            let elapsed = (clock - glide.start_time).max(0.0);
+            let t = (elapsed / glide.duration).clamp(0.0, 1.0) as f32;
+            let eased = 1.0 - (1.0 - t).powi(3);
+            let x = glide.from_x + (glide.to_x - glide.from_x) * eased;
+            self.turn_offset.snap([x, 0.0]);
+            if t >= 1.0 {
+                self.turn_glide = None;
+                self.exiting_spread = None;
+                self.peek_direction = None;
+                changed = true;
+            } else {
+                tx.wake_after(Duration::from_millis(6));
+            }
+        }
+
+        if !changed && (self.zoom_glide.is_some() || self.turn_glide.is_some()) {
+            tx.live_only();
         }
 
         if self.layout_mode == LayoutMode::Webtoon
@@ -415,6 +480,8 @@ impl ReadingSession {
     }
 
     pub fn rebuild_spreads(&mut self, anchor_page: usize) {
+        self.last_turn_forward = None;
+        self.reset_turn_animation();
         self.spreads =
             SpreadBuilder::spreads(&self.page_slots, self.layout_mode, self.cover_page_offset);
         if self.spreads.is_empty() {
@@ -511,16 +578,17 @@ impl ReadingSession {
         if self.page_slots.is_empty() {
             return Vec::new();
         }
-        let anchor = self.current_page_index;
-        let lower = anchor.saturating_sub(2);
-        let upper = (anchor + 4).min(self.page_slots.len() - 1);
-        if lower > upper {
-            return Vec::new();
+        let len = self.page_slots.len();
+        let anchor = self.current_page_index.min(len - 1);
+        let mut out = Vec::with_capacity(7);
+        let offsets: [isize; 7] = [0, 1, -1, 2, 3, -2, 4];
+        for delta in offsets {
+            let idx = anchor as isize + delta;
+            if idx >= 0 && (idx as usize) < len {
+                out.push(self.page_slots[idx as usize].source.clone());
+            }
         }
-        self.page_slots[lower..=upper]
-            .iter()
-            .map(|s| s.source.clone())
-            .collect()
+        out
     }
 
     pub fn update_prefetch(&self) {
@@ -778,12 +846,30 @@ impl ReadingSession {
         let step = vh * 0.85;
         if forward && self.pan[1] > -max_y + 1.0 {
             let next_y = (self.pan[1] - step).max(-max_y);
-            self.set_camera(self.zoom, [self.pan[0], next_y]);
+            self.zoom_glide = Some(ZoomGlide {
+                start_time: tx.clock(),
+                duration: 0.20,
+                from_zoom: self.zoom,
+                to_zoom: self.zoom,
+                from_pan: self.pan,
+                to_pan: [self.pan[0], next_y],
+                anchor_viewport: [self.viewport_size[0] * 0.5, self.viewport_size[1] * 0.5],
+            });
+            tx.wake_after(Duration::ZERO);
             return true;
         }
         if !forward && self.pan[1] < max_y - 1.0 {
             let next_y = (self.pan[1] + step).min(max_y);
-            self.set_camera(self.zoom, [self.pan[0], next_y]);
+            self.zoom_glide = Some(ZoomGlide {
+                start_time: tx.clock(),
+                duration: 0.20,
+                from_zoom: self.zoom,
+                to_zoom: self.zoom,
+                from_pan: self.pan,
+                to_pan: [self.pan[0], next_y],
+                anchor_viewport: [self.viewport_size[0] * 0.5, self.viewport_size[1] * 0.5],
+            });
+            tx.wake_after(Duration::ZERO);
             return true;
         }
         false
@@ -835,6 +921,7 @@ impl ReadingSession {
         self.fit_mode = mode;
         prefs.fit_mode = mode;
         prefs.save();
+        self.reset_turn_animation();
         self.reset_camera_instant();
 
         if let Some((page, frac)) = webtoon_anchor {
@@ -884,6 +971,78 @@ impl ReadingSession {
         self.set_cover_page_offset(!self.cover_page_offset, prefs);
     }
 
+    // MARK: - Swipe & page-turn animation
+
+    pub fn reset_turn_animation(&mut self) {
+        self.turn_glide = None;
+        self.exiting_spread = None;
+        self.peek_direction = None;
+        self.turn_offset.snap([0.0, 0.0]);
+    }
+
+    pub fn settle_turn_animation(&mut self) {
+        if self.turn_glide.is_some() || self.exiting_spread.is_some() {
+            self.reset_turn_animation();
+        }
+    }
+
+    pub fn begin_swipe_gesture(&mut self) -> f32 {
+        if self.exiting_spread.is_none()
+            && self.turn_glide.is_some()
+            && self.peek_direction.is_some()
+        {
+            self.turn_glide = None;
+            self.turn_offset.get()[0]
+        } else {
+            self.settle_turn_animation();
+            0.0
+        }
+    }
+
+    pub fn rebound_swipe(&mut self, tx: &mut Tx) {
+        let current_x = self.turn_offset.get()[0];
+        self.exiting_spread = None;
+        if current_x.abs() < 0.5 {
+            self.turn_glide = None;
+            self.peek_direction = None;
+            self.turn_offset.snap([0.0, 0.0]);
+            return;
+        }
+        self.turn_glide = Some(TurnGlide {
+            start_time: tx.clock(),
+            duration: 0.18,
+            from_x: current_x,
+            to_x: 0.0,
+        });
+        tx.wake_after(Duration::ZERO);
+    }
+
+    fn start_turn_to(&mut self, next_spread_idx: usize, moving_forward: bool, tx: &mut Tx) {
+        let old_idx = self.spread_index;
+        let from_right = ReaderInteraction::comes_from_right(moving_forward, self.direction);
+        let step_width = self.viewport_size[0].max(320.0) + Self::TURN_PAGE_GAP;
+        let current_x = self.turn_offset.get()[0];
+        let exit_sign = if from_right { -1.0 } else { 1.0 };
+        let start_x = if from_right { step_width } else { -step_width } + current_x;
+
+        self.exiting_spread = (old_idx != next_spread_idx).then_some((old_idx, exit_sign));
+        self.peek_direction = None;
+        self.last_turn_forward = Some(moving_forward);
+        self.spread_index = next_spread_idx;
+        self.sync_page_index_to_spread();
+        self.update_prefetch();
+        self.pending_progress_write = true;
+
+        self.turn_offset.snap([start_x, 0.0]);
+        self.turn_glide = Some(TurnGlide {
+            start_time: tx.clock(),
+            duration: 0.16,
+            from_x: start_x,
+            to_x: 0.0,
+        });
+        tx.wake_after(Duration::ZERO);
+    }
+
     // MARK: - Navigation
 
     /// Returns `Some(true)` if chapter advance needed, `Some(false)` if chapter retreat needed,
@@ -893,10 +1052,7 @@ impl ReadingSession {
             LayoutMode::Single | LayoutMode::Spread => {
                 if self.spread_index + 1 < self.spreads.len() {
                     self.reset_camera_instant();
-                    self.spread_index += 1;
-                    self.sync_page_index_to_spread();
-                    self.update_prefetch();
-                    self.pending_progress_write = true;
+                    self.start_turn_to(self.spread_index + 1, true, tx);
                     None
                 } else {
                     Some(true)
@@ -918,10 +1074,7 @@ impl ReadingSession {
             LayoutMode::Single | LayoutMode::Spread => {
                 if self.spread_index > 0 {
                     self.reset_camera_instant();
-                    self.spread_index -= 1;
-                    self.sync_page_index_to_spread();
-                    self.update_prefetch();
-                    self.pending_progress_write = true;
+                    self.start_turn_to(self.spread_index - 1, false, tx);
                     None
                 } else {
                     Some(false)
@@ -951,10 +1104,16 @@ impl ReadingSession {
                     .iter()
                     .position(|s| s.page_indices.contains(&target))
                 {
-                    self.spread_index = idx;
-                    self.sync_page_index_to_spread();
-                    self.update_prefetch();
-                    self.pending_progress_write = true;
+                    if idx != self.spread_index {
+                        let moving_forward = idx > self.spread_index;
+                        self.start_turn_to(idx, moving_forward, tx);
+                    } else {
+                        self.reset_turn_animation();
+                        self.last_turn_forward = None;
+                        self.sync_page_index_to_spread();
+                        self.update_prefetch();
+                        self.pending_progress_write = true;
+                    }
                 }
             }
             LayoutMode::Webtoon => {
@@ -1026,6 +1185,18 @@ impl ReadingSession {
         self.spread_index = 0;
         self.current_page_index = 0;
         self.last_tracked_scroll_y = 0.0;
+        self.last_turn_forward = None;
+        self.reset_turn_animation();
+        self.is_dragging_pan = false;
+        self.wheel_accum = 0.0;
+        self.wheel_gesture_dx = 0.0;
+        self.wheel_gesture_dy = 0.0;
+        self.wheel_last_dy = 0.0;
+        self.wheel_momentum_accum = 0.0;
+        self.wheel_fired = false;
+        self.wheel_in_phased_gesture = false;
+        self.wheel_gesture_axis = None;
+        self.wheel_last_event = None;
         self.reset_camera_instant();
         self.is_loading_chapter = true;
         self.is_chapter_picker_visible = false;
