@@ -2096,3 +2096,107 @@ fn reader_swipe_momentum_page_turn_animation_and_sidebar_manga_switching() {
         "end-of-chapter pill should appear when another manga follows in the collection"
     );
 }
+
+#[test]
+fn reader_manga_switching_respects_library_sort_and_pagination() {
+    let dir = TempDir::new("mangla-e2e-sort-pagination");
+    let page_png = png_bytes(400, 600);
+    // Raw alphabetical order is Alpha (2p), Beta (6p), Gamma (4p).
+    // Sorted by PageCount Descending: Beta (6p) -> Gamma (4p) -> Alpha (2p).
+    for (manga_name, count) in [("Alpha", 2), ("Beta", 6), ("Gamma", 4)] {
+        let manga_dir = dir.path().join(manga_name);
+        fs::create_dir_all(&manga_dir).unwrap();
+        for i in 1..=count {
+            fs::write(manga_dir.join(format!("{i:02}.png")), &page_png).unwrap();
+        }
+    }
+
+    let mut rt = new_app_runtime((1280.0, 820.0));
+    rt.state.page_size = 1;
+    rt.state.add_collections(&[dir.path().to_path_buf()]);
+    for _ in 0..60 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        rt.frame(1.0 / 60.0);
+        if !rt.state.is_scanning() {
+            break;
+        }
+    }
+
+    rt.state.select_sort(LibrarySort::PageCount);
+    let ordered_ids: Vec<String> = rt
+        .state
+        .filtered_mangas()
+        .into_iter()
+        .map(|m| m.id)
+        .collect();
+    assert_eq!(ordered_ids, vec!["Beta", "Gamma", "Alpha"]);
+
+    let beta = rt
+        .state
+        .filtered_mangas()
+        .into_iter()
+        .find(|m| m.id == "Beta")
+        .unwrap();
+    rt.state.open_reader(beta, None, Some(0), false);
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.library_page, 0);
+    assert_eq!(rt.state.selected_manga_id.as_deref(), Some("Beta"));
+    assert!(
+        rt.state
+            .previous_reading_target("Beta", &rt.state.reading.as_ref().unwrap().chapter.id)
+            .is_none(),
+        "Beta is first under PageCount Descending"
+    );
+    assert_eq!(
+        rt.state
+            .next_reading_target("Beta", &rt.state.reading.as_ref().unwrap().chapter.id)
+            .map(|(m, _)| m.id)
+            .as_deref(),
+        Some("Gamma")
+    );
+
+    // Next manga -> Gamma (page 1)
+    rt.update(|s, tx| s.reader_next_chapter(tx));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.id, "Gamma");
+    assert_eq!(rt.state.selected_manga_id.as_deref(), Some("Gamma"));
+    assert_eq!(rt.state.library_page, 1);
+
+    // Next manga -> Alpha (page 2)
+    rt.update(|s, tx| s.reader_next_chapter(tx));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.id, "Alpha");
+    assert_eq!(rt.state.selected_manga_id.as_deref(), Some("Alpha"));
+    assert_eq!(rt.state.library_page, 2);
+    assert!(
+        rt.state
+            .next_reading_target("Alpha", &rt.state.reading.as_ref().unwrap().chapter.id)
+            .is_none(),
+        "Alpha is last under PageCount Descending"
+    );
+
+    // Previous manga -> Gamma (page 1)
+    rt.update(|s, tx| s.reader_previous_chapter(tx));
+    rt.frame(1.0 / 60.0);
+    assert_eq!(rt.state.reading.as_ref().unwrap().manga.id, "Gamma");
+    assert_eq!(rt.state.selected_manga_id.as_deref(), Some("Gamma"));
+    assert_eq!(rt.state.library_page, 1);
+
+    // Filter fallback: when current manga is filtered out, navigation still follows sorted_mangas()
+    rt.state.filter = LibraryFilter::Completed;
+    let ch_id = rt.state.reading.as_ref().unwrap().chapter.id.clone();
+    assert_eq!(
+        rt.state
+            .next_reading_target("Gamma", &ch_id)
+            .map(|(m, _)| m.id)
+            .as_deref(),
+        Some("Alpha")
+    );
+    assert_eq!(
+        rt.state
+            .previous_reading_target("Gamma", &ch_id)
+            .map(|(m, _)| m.id)
+            .as_deref(),
+        Some("Beta")
+    );
+}
