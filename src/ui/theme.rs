@@ -456,27 +456,27 @@ pub mod icons {
 }
 
 /// Komafold's signature logo mark: cream/parchment card, top-left highlight,
-/// vermilion obi band at the bottom, and the rounded "M" monogram.
+/// vermilion obi band at the bottom, and the rounded "H" monogram.
 pub fn logo_mark(size: f32) -> El {
     let corner_radius = size * 0.2245;
     let monogram_size = size * 0.607;
     let obi_height = size * 0.24;
 
     let stem = 0.257f32;
-    let valley = 0.63f32;
-    let junction = 0.42f32;
+    let bar_top = 0.385f32;
+    let bar_bottom = 0.615f32;
     let pts = [
         [0.0, 1.0],
         [0.0, 0.0],
         [stem, 0.0],
-        [0.5, valley],
+        [stem, bar_top],
+        [1.0 - stem, bar_top],
         [1.0 - stem, 0.0],
         [1.0, 0.0],
         [1.0, 1.0],
         [1.0 - stem, 1.0],
-        [1.0 - stem, junction],
-        [0.5, 1.0],
-        [stem, junction],
+        [1.0 - stem, bar_bottom],
+        [stem, bar_bottom],
         [stem, 1.0],
     ];
 
