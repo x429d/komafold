@@ -18,7 +18,7 @@ jobs:
   build:
     name: Build and test
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,14 +51,17 @@ jobs:
         run: cargo fmt --check
 
       - name: Build app bundle
+        if: github.event_name != 'pull_request'
         env:
           KOMAFOLD_BUILD_NUMBER: ${{ github.run_number }}
         run: Scripts/build-app.sh release
 
       - name: Package app
+        if: github.event_name != 'pull_request'
         run: Scripts/package-app.sh
 
       - name: Upload app artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: komafold-app
@@ -111,6 +114,7 @@ jobs:
         run: cargo fmt --check
 
       - name: Package Linux archive
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           VERSION="$(tr -d '[:space:]' < VERSION)"
@@ -126,6 +130,7 @@ jobs:
           rm -rf "$PKG"
 
       - name: Build Flatpak bundle
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -134,6 +139,7 @@ jobs:
           Scripts/build-flatpak.sh
 
       - name: Upload Linux artifacts
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: komafold-linux
@@ -179,6 +185,7 @@ jobs:
         run: cargo fmt --check
 
       - name: Package Windows archive
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
           $version = (Get-Content -Raw VERSION).Trim()
@@ -191,6 +198,7 @@ jobs:
           Remove-Item -Recurse -Force $pkg
 
       - name: Upload Windows artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: komafold-windows
