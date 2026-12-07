@@ -1,5 +1,10 @@
 # Komafold
 
+[![Rust](https://img.shields.io/badge/Rust-2024-000000?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![Rune](https://img.shields.io/badge/UI-Rune_(wgpu)-38bdf8)](https://github.com/anomalyco/rune)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-64748b)](#)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A native, offline, GPU-rendered manga reader for **macOS, Windows, and Linux** built with Rust and [Rune](https://github.com/anomalyco/rune). No web view, no network access, and no writes into your manga folders.
 
 ## Screenshots
